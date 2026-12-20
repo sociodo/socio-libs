@@ -10,10 +10,10 @@ here first.
 package docs, READMEs, test names, test data, error strings and commit
 messages.
 
-This is a deliberate exception to Jearel's global rule (code in English,
-comments and commits in Spanish). The repository is public and open source;
-English is what its readers share. The exception applies to this repository
-only. The applications that consume it keep their own rules.
+This repository is the exception to the maintainer's usual convention (code
+in English, comments and commits in Spanish). It is public and open source,
+and English is what its readers share. The exception applies to this
+repository only; the applications that consume it keep their own rules.
 
 Text a user sees is not the library's to write. A library ships the mechanism
 and takes its phrases from the application through configuration (like
@@ -37,7 +37,8 @@ that speaks Spanish passes its own words.
 - **Configuration, never environment variables.** A library takes a `Config`
   struct or plain arguments. Reading the environment, files or flags is the
   application's job. (Tests may read `SOCIOLIBS_TEST_DATABASE_URL`; that is
-  the test harness, not the library.)
+  the test harness, not the library.) `internal/policy` enforces it: library
+  code may not import `os`.
 
 ## Layout
 
@@ -67,7 +68,14 @@ its package doc before writing one):
   constraints and row-level security are part of the behaviour; an in-memory
   double does not have them. Tests that need the database skip with a message
   when the variable is unset; `make test` refuses to run without it.
-- Never commit with a red test.
+- Never commit with a red test. Run the tests with `-count=1` (as `make test`
+  and CI do): the policy tests read files outside their package, which the
+  test cache does not notice.
+- Code that takes input from outside (query strings, headers, connection
+  strings) has a fuzz target; `make fuzz-short` runs them all briefly, and
+  the inputs a fuzzer found stay in `testdata/fuzz` as regression seeds.
+- Hot paths have benchmarks (`make bench`), and where memory matters a
+  `testing.AllocsPerRun` budget, so a regression breaks a test.
 - Before tagging a version: `bin/check-consumers` builds, vets and tests every
   application that uses these packages against the code here. The list of
   applications lives in `.consumers`, which is not committed; when an
@@ -75,13 +83,32 @@ its package doc before writing one):
 
 ## Dependencies and license
 
-- MIT, copyright Jearel Alcantara.
+- MIT (see `LICENSE`).
 - Dependencies must be MIT, BSD, Apache-2.0, ISC or MPL-2.0. Anything else
-  needs Jearel's approval.
+  needs the maintainer's approval.
 
-## Working agreement
+## Contributing
 
-- Commits are made when Jearel asks for them.
-- **No push until Jearel approves the review** of comments, test data and
-  fixtures (hosts, clients, secrets) for the public release.
+- Every change goes through a pull request reviewed by the maintainer, with
+  CI green. Nobody pushes to `main` directly, and commits are signed.
+- Only the maintainer creates version tags, and a tag is never moved: a bad
+  release is retracted in `go.mod` and replaced by a new version.
+- A new dependency, or a change to `internal/policy`, `.github/` or
+  `.golangci.yml`, needs the maintainer's explicit approval in the pull
+  request.
+- Changes to `auth`, `pg` and `nitro`'s `Scope` get an independent security
+  review (by someone who did not write the code), and its result goes in the
+  pull request.
 - Never mark something done without having run it.
+
+## Security
+
+- How to report a vulnerability, and how changes get in: `SECURITY.md`.
+- The rules library code lives by are tests in `internal/policy`: which
+  packages each directory may import, no `init`, no `//go:linkname`, no call
+  that reaches the network on its own, and no invisible or bidirectional
+  Unicode anywhere in the repository (`make policy`). Changing them is
+  changing the security policy.
+- `.claude/hooks/guard.sh` stops an agent from pushing to `main`, touching
+  tags, merging, skipping signatures or editing those files. It is a
+  guardrail; the lock is the repository's rulesets on GitHub.
