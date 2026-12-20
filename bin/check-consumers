@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# check-consumers: builds, vets and tests every application that uses
+# socio-libs against the code in THIS checkout, before tagging a version.
+#
+# It never touches the applications: it copies each one to a temporary
+# directory, points github.com/sociodo/socio-libs at this checkout with a
+# `replace`, and runs build, vet and test there.
+#
+# Usage:  bin/check-consumers              (build + vet + test)
+#         bin/check-consumers --no-tests   (build + vet only)
+#
+# The applications to check are listed in .consumers at the root of this
+# repository, one per line: a path relative to the directory that holds this
+# repository, or an absolute path. Blank lines and # comments are ignored.
+# The file is not committed: which applications use the libraries, and where
+# they live on your disk, is nobody else's business. SOCIOLIBS_CONSUMERS can
+# point at another file. One that does not exist, or does not use socio-libs
+# yet, is skipped and said so.
+#
+# Tests that need PostgreSQL skip themselves when their database is not
+# configured; build and vet still catch what matters most: an API that changed.
+set -euo pipefail
+
+LIBS="$(cd "$(dirname "$0")/.." && pwd)"
+PROJECTS="$(cd "$LIBS/.." && pwd)"
+MODULE="github.com/sociodo/socio-libs"
+
+LIST="${SOCIOLIBS_CONSUMERS:-$LIBS/.consumers}"
+if [[ ! -f "$LIST" ]]; then
+  echo "No consumer list at $LIST: create it with one application path per line." >&2
+  exit 2
+fi
+CONSUMERS=()
+while IFS= read -r line || [[ -n "$line" ]]; do
+  line="${line%%#*}"
+  line="$(echo "$line" | xargs)"
+  [[ -n "$line" ]] && CONSUMERS+=("$line")
+done < "$LIST"
+
+RUN_TESTS=1
+[[ "${1:-}" == "--no-tests" ]] && RUN_TESTS=0
+
+# One consumer validates XML schemas with libxml2 through cgo.
+if [[ -d /opt/homebrew/opt/libxml2/lib/pkgconfig ]]; then
+  export PKG_CONFIG_PATH="/opt/homebrew/opt/libxml2/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+fi
+# The copies are built from go.mod, not from their vendor/ (which holds the
+# released socio-libs, not this checkout).
+export GOFLAGS=-mod=mod
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+checked=0
+failed=()
+for app in "${CONSUMERS[@]}"; do
+  if [[ "$app" == /* ]]; then src="$app"; else src="$PROJECTS/$app"; fi
+  if [[ ! -f "$src/go.mod" ]]; then
+    echo "· $app: not found at $src, skipped"
+    continue
+  fi
+  if ! grep -q "$MODULE" "$src/go.mod"; then
+    echo "· $app: does not use $MODULE yet, skipped"
+    continue
+  fi
+  echo "== $app"
+  checked=$((checked + 1))
+  dst="$WORK/$app"
+  mkdir -p "$dst"
+  # Without the root vendor/ and libs/ (an app's static/vendor does go):
+  # what is under test is this checkout.
+  rsync -a --exclude .git --exclude /vendor --exclude /libs --exclude node_modules "$src/" "$dst/"
+  # Every step chained with &&: inside ( … ) && …, bash turns set -e off and a
+  # broken build would pass as "ok".
+  if (
+    cd "$dst" &&
+    go mod edit -replace="$MODULE=$LIBS" &&
+    go mod tidy >/dev/null &&
+    go build ./... &&
+    go vet ./... &&
+    if (( RUN_TESTS )); then go test -count=1 ./...; fi
+  ); then
+    echo "   ok"
+  else
+    echo "   BROKEN"
+    failed+=("$app")
+  fi
+done
+
+echo
+if (( ${#failed[@]} )); then
+  echo "Broken: ${failed[*]}"
+  exit 1
+fi
+if (( checked == 0 )); then
+  echo "No application uses $MODULE yet: nothing was checked."
+  exit 0
+fi
+echo "Every consumer builds against this checkout ($checked checked)."
