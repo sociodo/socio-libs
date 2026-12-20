@@ -3,8 +3,10 @@ module github.com/sociodo/socio-libs
 go 1.26.3
 
 require (
+	github.com/a-h/templ v0.3.1020
 	github.com/uptrace/bun v1.2.18
 	github.com/uptrace/bun/dialect/pgdialect v1.2.18
+	golang.org/x/crypto v0.62.0
 )
 
 require (

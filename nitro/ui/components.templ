@@ -1,0 +1,269 @@
+// Package ui holds the nitro components: paginator, sortable headers,
+// search bar, filters and form fields.
+//
+// They speak htmx: every control asks the server for the list and swaps a
+// piece of the page, without reloading it and without writing JavaScript. They
+// all carry the .nitro-filter-input class and hx-include, which is what makes
+// the search, the filters and the sort TRAVEL TOGETHER: without it, filtering
+// wipes the search.
+//
+// In the browser they need:
+//
+//   - htmx (https://htmx.org)
+//   - the classes in nitro.css, in this same directory. Use it as-is or
+//     override its variables to fit another theme.
+//
+// They do not need Tailwind: nitro.css ships the utilities they use.
+//
+// The only words the components write themselves are the paginator's, and
+// they come from Text: the zero value is English.
+package ui
+
+import (
+	"strconv"
+
+	"github.com/sociodo/socio-libs/nitro"
+)
+
+templ SearchBar(basePath string, target string, placeholder string, value string) {
+	<div class="nitro-search">
+		<svg class="nitro-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+			<circle cx="11" cy="11" r="7"></circle>
+			<path d="m20 20-3.5-3.5"></path>
+		</svg>
+		<input
+			type="search"
+			name="q"
+			value={ value }
+			placeholder={ placeholder }
+			hx-get={ basePath }
+			hx-trigger="input changed delay:300ms, search"
+			hx-target={ target }
+			hx-swap="innerHTML"
+			hx-replace-url="true"
+			hx-include=".nitro-filter-input"
+			class="nitro-filter-input input"
+			autocomplete="off"
+			aria-label={ placeholder }
+		/>
+	</div>
+}
+
+templ FilterSelect(field string, allLabel string, options []nitro.Option, current string, basePath string, target string) {
+	<select
+		name={ field }
+		hx-get={ basePath }
+		hx-trigger="change"
+		hx-target={ target }
+		hx-swap="innerHTML"
+		hx-replace-url="true"
+		hx-include=".nitro-filter-input"
+		class="nitro-filter-input select nitro-select-auto"
+		aria-label={ allLabel }
+	>
+		<option value="">{ allLabel }</option>
+		for _, opt := range options {
+			<option value={ opt.Value } selected?={ current == opt.Value }>{ opt.Label }</option>
+		}
+	</select>
+}
+
+templ Pagination(i nitro.PageInfo, target string, t Text) {
+	if i.HasOther() {
+		<nav class="nitro-pagination" aria-label={ t.label() }>
+			<div class="nitro-pagination-info">
+				{ t.rangeOf(i.Start, i.End, i.Total) }
+			</div>
+			<div class="nitro-pagination-pages">
+				if i.HasPrev() {
+					<button
+						type="button"
+						hx-get={ i.URL(i.PageNum - 1) }
+						hx-target={ target }
+						hx-swap="innerHTML"
+						hx-replace-url="true"
+						class="btn btn-ghost btn-sm"
+					>&laquo; { t.prev() }</button>
+				}
+				for _, n := range i.Numbers() {
+					if n == -1 {
+						<span class="nitro-gap">…</span>
+					} else if n == i.PageNum {
+						<span class="btn btn-primary btn-sm pointer-events-none tnum">{ strconv.Itoa(n) }</span>
+					} else {
+						<button
+							type="button"
+							hx-get={ i.URL(n) }
+							hx-target={ target }
+							hx-swap="innerHTML"
+							hx-replace-url="true"
+							class="btn btn-ghost btn-sm tnum"
+						>{ strconv.Itoa(n) }</button>
+					}
+				}
+				if i.HasNext() {
+					<button
+						type="button"
+						hx-get={ i.URL(i.PageNum + 1) }
+						hx-target={ target }
+						hx-swap="innerHTML"
+						hx-replace-url="true"
+						class="btn btn-ghost btn-sm"
+					>{ t.next() } &raquo;</button>
+				}
+			</div>
+		</nav>
+	}
+}
+
+templ SortTh(label string, key string, i nitro.PageInfo, target string) {
+	<th
+		class="th nitro-sort"
+		hx-get={ i.SortURL(key) }
+		hx-target={ target }
+		hx-swap="innerHTML"
+		hx-replace-url="true"
+		scope="col"
+	>
+		<span class="nitro-sort-label">
+			{ label }
+			switch i.SortDir(key) {
+				case "asc":
+					<svg class="nitro-sort-asc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+				case "desc":
+					<svg class="nitro-sort-desc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+			}
+		</span>
+	</th>
+}
+
+// EmptyState — "there is nothing here", with a reason.
+//
+// The caller supplies the icon, as a child:
+//
+//	@ui.EmptyState("No students yet", "Import the roster to get started.") {
+//	    <svg …>…</svg>
+//	}
+//
+// It used to take an icon name and look it up in a sprite by id. That forced
+// every other project to copy our icon set, which is asking too much for an
+// empty box.
+templ EmptyState(title string, sub string) {
+	<div class="nitro-empty">
+		if templ.GetChildren(ctx) != nil {
+			<div class="nitro-empty-icon">
+				{ children... }
+			</div>
+		}
+		<div class="nitro-empty-title">{ title }</div>
+		if sub != "" {
+			<div class="nitro-empty-sub">{ sub }</div>
+		}
+	</div>
+}
+
+templ FormField(f nitro.Field) {
+	if f.Type == "checkbox" {
+		<label class="nitro-check">
+			<input
+				type="checkbox"
+				name={ f.Name }
+				value="true"
+				checked?={ f.Checked }
+				class="nitro-check-box"
+				{ templ.Attributes(f.Attrs)... }
+			/>
+			<span>
+				{ f.Label }
+				if f.Help != "" {
+					<span class="nitro-field-help">{ f.Help }</span>
+				}
+			</span>
+		</label>
+	} else {
+		<div>
+			<label class="label" for={ "f-" + f.Name }>
+				{ f.Label }
+				if f.Required {
+					<span class="text-alert" aria-hidden="true">*</span>
+				}
+			</label>
+			switch f.Type {
+				case "select":
+					<select
+						id={ "f-" + f.Name }
+						name={ f.Name }
+						class="select"
+						required?={ f.Required }
+						{ templ.Attributes(f.Attrs)... }
+					>
+						if f.Placeholder != "" {
+							<option value="">{ f.Placeholder }</option>
+						}
+						for _, opt := range f.Options {
+							<option value={ opt.Value } selected?={ f.Value == opt.Value }>{ opt.Label }</option>
+						}
+					</select>
+				case "textarea":
+					<textarea
+						id={ "f-" + f.Name }
+						name={ f.Name }
+						class="textarea"
+						rows="3"
+						placeholder={ f.Placeholder }
+						required?={ f.Required }
+						{ templ.Attributes(f.Attrs)... }
+					>{ f.Value }</textarea>
+				default:
+					<input
+						id={ "f-" + f.Name }
+						type={ f.Type }
+						name={ f.Name }
+						value={ f.Value }
+						placeholder={ f.Placeholder }
+						required?={ f.Required }
+						if f.Step != "" {
+							step={ f.Step }
+						}
+						class={ "input", templ.KV("nitro-error-field", f.Error != "") }
+						if len(f.Datalist) > 0 {
+							list={ "dl-" + f.Name }
+						}
+						{ templ.Attributes(f.Attrs)... }
+					/>
+					if len(f.Datalist) > 0 {
+						<datalist id={ "dl-" + f.Name }>
+							for _, opt := range f.Datalist {
+								<option value={ opt }></option>
+							}
+						</datalist>
+					}
+			}
+			if f.Error != "" {
+				<div class="nitro-field-error">{ f.Error }</div>
+			}
+			if f.Help != "" && f.Error == "" {
+				<div class="nitro-field-help">{ f.Help }</div>
+			}
+		</div>
+	}
+}
+
+templ FormSection(title string) {
+	<div>
+		<h4 class="nitro-section-title">{ title }</h4>
+		<div class="nitro-section-grid">
+			{ children... }
+		</div>
+	</div>
+}
+
+// FormErrors — the general error block, above the form.
+templ FormErrors(errs nitro.Errors) {
+	if errs.Get("") != "" {
+		<div class="nitro-form-errors">
+			<svg class="nitro-form-errors-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+			<span>{ errs.Get("") }</span>
+		</div>
+	}
+}

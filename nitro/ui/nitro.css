@@ -1,0 +1,225 @@
+/* nitro.css — what the components need to look right.
+ *
+ * Tailwind is NOT required. The components use these classes and nothing
+ * else, so linking this file is enough:
+ *
+ *     <link rel="stylesheet" href="/static/nitro.css">
+ *
+ * To fit another theme, override the :root variables in your own sheet.
+ * Everything else derives from them. The defaults are neutral on purpose:
+ * greys and one blue, so it does not impose an identity.
+ */
+
+:root {
+  --nitro-ink: #1a1d21;         /* main text */
+  --nitro-muted: #6b7280;       /* secondary text */
+  --nitro-line: #e5e7eb;        /* soft borders */
+  --nitro-line-strong: #d1d5db; /* control borders */
+  --nitro-surface: #ffffff;
+  --nitro-tint: #f3f4f6;        /* soft backgrounds */
+  --nitro-accent: #1e3a8a;      /* primary action */
+  --nitro-accent-deep: #172554;
+  --nitro-alert: #b91c1c;
+  --nitro-radius: 8px;
+  --nitro-font: 13px;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--nitro-font);
+  font-weight: 500;
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--nitro-radius);
+  border: 1px solid transparent;
+  background: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-sm { font-size: 12.5px; padding: 0.375rem 0.625rem; }
+
+.btn-primary { background: var(--nitro-accent); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--nitro-accent-deep); }
+
+.btn-ghost { color: var(--nitro-muted); }
+.btn-ghost:hover:not(:disabled) {
+  background: var(--nitro-tint);
+  color: var(--nitro-ink);
+}
+
+/* ── Fields ──────────────────────────────────────────────────────────── */
+
+.label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--nitro-ink);
+  margin-bottom: 0.375rem;
+}
+
+.input, .select, .textarea {
+  display: block;
+  width: 100%;
+  font-size: var(--nitro-font);
+  color: var(--nitro-ink);
+  background: var(--nitro-surface);
+  border: 1px solid var(--nitro-line-strong);
+  border-radius: var(--nitro-radius);
+  padding: 0.5rem 0.75rem;
+}
+.input:focus, .select:focus, .textarea:focus {
+  outline: 2px solid var(--nitro-accent);
+  outline-offset: -1px;
+  border-color: var(--nitro-accent);
+}
+.textarea { resize: vertical; }
+
+/* A field with an error shows it BEFORE anyone reads the message. */
+.input.\!border-alert, .nitro-error-field { border-color: var(--nitro-alert); }
+
+/* ── Table ───────────────────────────────────────────────────────────── */
+
+.th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--nitro-muted);
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--nitro-line);
+}
+
+/* Numbers that do not dance when the page changes. In a table of amounts or
+   counts, without this the columns shift on every reload. */
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* ── Utilities the components use ────────────────────────────────────── */
+
+.text-muted { color: var(--nitro-muted); }
+.text-alert { color: var(--nitro-alert); }
+.text-ink   { color: var(--nitro-ink); }
+.bg-tint    { background: var(--nitro-tint); }
+
+/* ── Search ──────────────────────────────────────────────────────────── */
+
+.nitro-search {
+  position: relative;
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: 20rem;
+}
+.nitro-search-icon {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1rem;
+  height: 1rem;
+  color: var(--nitro-muted);
+  pointer-events: none;
+}
+.nitro-search .input { padding-left: 2.25rem; }
+
+/* ── Pagination ──────────────────────────────────────────────────────── */
+
+.nitro-pagination {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding: 0 0.25rem;
+}
+@media (min-width: 640px) {
+  .nitro-pagination { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+.nitro-pagination-info {
+  font-size: 12.5px;
+  color: var(--nitro-muted);
+  font-variant-numeric: tabular-nums;
+}
+.nitro-pagination-pages { display: flex; gap: 0.25rem; }
+.nitro-gap { padding: 0.375rem 0.5rem; font-size: 12.5px; color: var(--nitro-line-strong); }
+
+/* ── Empty state ─────────────────────────────────────────────────────── */
+
+.nitro-empty { padding: 3.5rem 1.5rem; text-align: center; }
+.nitro-empty-icon {
+  width: 3rem;
+  height: 3rem;
+  margin: 0 auto 0.75rem;
+  border-radius: 12px;
+  background: var(--nitro-tint);
+  color: var(--nitro-muted);
+  display: grid;
+  place-items: center;
+}
+.nitro-empty-icon > svg { width: 1.25rem; height: 1.25rem; }
+.nitro-empty-title { font-size: 15px; font-weight: 600; }
+.nitro-empty-sub { font-size: var(--nitro-font); color: var(--nitro-muted); margin-top: 0.25rem; }
+
+/* ── Form errors ─────────────────────────────────────────────────────── */
+
+.nitro-form-errors {
+  border-radius: var(--nitro-radius);
+  padding: 0.75rem 1rem;
+  font-size: 12.5px;
+  color: var(--nitro-alert);
+  background: color-mix(in srgb, var(--nitro-alert) 8%, transparent);
+  margin-bottom: 1rem;
+}
+.nitro-field-error { font-size: 11.5px; color: var(--nitro-alert); margin-top: 0.25rem; }
+.nitro-field-help  { font-size: 11.5px; color: var(--nitro-muted); margin-top: 0.25rem; }
+
+/* ── Sortable header ─────────────────────────────────────────────────── */
+
+.nitro-sort { cursor: pointer; user-select: none; }
+.nitro-sort:hover { color: var(--nitro-ink); }
+.nitro-sort-label { display: inline-flex; align-items: center; gap: 0.25rem; }
+.nitro-sort-label > svg { width: 0.75rem; height: 0.75rem; }
+.nitro-sort-asc > svg { transform: rotate(180deg); }
+
+/* ── Checkbox ────────────────────────────────────────────────────────── */
+
+.nitro-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  font-size: var(--nitro-font);
+  font-weight: 500;
+  color: var(--nitro-ink);
+}
+.nitro-check-box {
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.125rem;
+  border-radius: 4px;
+  border: 1px solid var(--nitro-line-strong);
+  accent-color: var(--nitro-accent);
+}
+
+/* ── Form sections ───────────────────────────────────────────────────── */
+
+.nitro-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--nitro-muted);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  margin-bottom: 0.75rem;
+}
+.nitro-section-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+@media (min-width: 640px) {
+  .nitro-section-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.nitro-form-errors { display: flex; align-items: flex-start; gap: 0.5rem; }
+.nitro-form-errors-icon { width: 1rem; height: 1rem; flex-shrink: 0; margin-top: 1px; }
+
+/* A filter <select> fits its content instead of filling the row. */
+.nitro-select-auto { width: auto; display: inline-block; }
