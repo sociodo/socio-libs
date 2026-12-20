@@ -19,13 +19,13 @@ func TestSetTenantRefusesAnEmptyTenant(t *testing.T) {
 	pool := openPool(t, pg.Config{})
 	ctx := testCtx(t)
 	sqldb := pg.SQL(pool)
-	t.Cleanup(func() { sqldb.Close() })
+	t.Cleanup(func() { _ = sqldb.Close() })
 
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if err := pg.SetTenant(ctx, pg.PgxTx(tx), ""); !errors.Is(err, pg.ErrNoTenant) {
 		t.Errorf("empty tenant: got %v, want ErrNoTenant", err)
 	}
@@ -235,7 +235,7 @@ func TestRowLevelSecurityWithDatabaseSQLAndBun(t *testing.T) {
 	f := newRLS(t)
 	ctx := testCtx(t)
 	sqldb := pg.SQL(f.app)
-	t.Cleanup(func() { sqldb.Close() })
+	t.Cleanup(func() { _ = sqldb.Close() })
 
 	countSQL := func(q interface {
 		QueryRowContext(context.Context, string, ...any) *sql.Row

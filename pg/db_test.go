@@ -25,9 +25,9 @@ func TestEveryAdapterBehavesTheSame(t *testing.T) {
 	}
 
 	sqldb := pg.SQL(pool)
-	t.Cleanup(func() { sqldb.Close() })
+	t.Cleanup(func() { _ = sqldb.Close() })
 	bunDB := bun.NewDB(pg.SQL(pool), pgdialect.New())
-	t.Cleanup(func() { bunDB.Close() })
+	t.Cleanup(func() { _ = bunDB.Close() })
 
 	// Each case gets a database and, when it opened a transaction, a way to
 	// end it.
@@ -125,7 +125,7 @@ func TestQueryErrorsSurface(t *testing.T) {
 	pool := openPool(t, pg.Config{})
 	ctx := testCtx(t)
 	sqldb := pg.SQL(pool)
-	t.Cleanup(func() { sqldb.Close() })
+	t.Cleanup(func() { _ = sqldb.Close() })
 	for name, db := range map[string]pg.DB{"pgx": pg.Pgx(pool), "database/sql": pg.SQLDB(sqldb)} {
 		t.Run(name, func(t *testing.T) {
 			rows, err := db.Query(ctx, "SELECT 1/(3 - g) FROM generate_series(1, 5) g")
@@ -133,7 +133,7 @@ func TestQueryErrorsSurface(t *testing.T) {
 				for rows.Next() {
 				}
 				err = rows.Err()
-				rows.Close()
+				_ = rows.Close()
 			}
 			if err == nil {
 				t.Fatal("a division by zero halfway through the rows went unnoticed")
@@ -152,7 +152,7 @@ func TestBunFormatsArgumentsItself(t *testing.T) {
 	pool := openPool(t, pg.Config{})
 	ctx := testCtx(t)
 	bunDB := bun.NewDB(pg.SQL(pool), pgdialect.New())
-	t.Cleanup(func() { bunDB.Close() })
+	t.Cleanup(func() { _ = bunDB.Close() })
 
 	var viaBun sql.NullInt64
 	err := bunDB.QueryRowContext(ctx, "SELECT $1::int", 7).Scan(&viaBun)

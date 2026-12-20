@@ -30,7 +30,7 @@ func runDB(t *testing.T) (context.Context, *bun.DB) {
 	// One connection: the temporary table lives in that session.
 	sqldb.SetMaxOpenConns(1)
 	db := bun.NewDB(sqldb, pgdialect.New())
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	if _, err := db.ExecContext(ctx, `CREATE TEMP TABLE students AS
 		SELECT g AS id, 'student ' || g AS name, (g % 3) + 1 AS guardian_id FROM generate_series(1, 45) g`); err != nil {
 		t.Fatal(err)
