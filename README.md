@@ -73,6 +73,7 @@ by" counts the applications that import the package today.
 | [`auth/session`](auth/session) | The schema-free half of a session: token, stored hash, cookie, CSRF, same-origin. | 1 app |
 | [`nitro`](nitro) | List views: search, filters, sort and pagination from an allowlist, plus a mandatory row scope. | 3 apps |
 | [`nitro/ui`](nitro/ui) | templ + htmx components for those lists. | 2 apps |
+| [`comms`](comms) | Links that open WhatsApp, a call, an SMS, an email or Instagram with the text written; it sends nothing itself. | 1 app |
 | [`pg`](pg) | The database contract the packages share (pgx and `database/sql`), tenant isolation with row-level security, embedded migrations. | new, no app yet |
 
 ## Principles
