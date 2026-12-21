@@ -81,8 +81,10 @@ jobs:
           go-version-file: go.mod
       - run: make vuln
 
+  # Dependency review needs GitHub Advanced Security on a private repository,
+  # so it only runs once the repository is public.
   dependency-review:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
