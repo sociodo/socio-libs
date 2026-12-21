@@ -110,7 +110,10 @@ jobs:
         run: |
           base="$(git describe --tags --abbrev=0 2>/dev/null || true)"
           if [ -z "$base" ]; then echo "No tag yet."; exit 0; fi
-          go run golang.org/x/exp/cmd/gorelease@latest -base="$base" | tee -a "$GITHUB_STEP_SUMMARY" || true
+          # Pinned like every other tool here: @latest would run whatever
+          # was published last. golang.org/x/exp has no tags, so the pin is
+          # a pseudo-version.
+          go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261218190411-d2ce13eaf1d9 -base="$base" | tee -a "$GITHUB_STEP_SUMMARY" || true
 
   # Benchmarks of the hot paths, this branch against main, compared with
   # benchstat. Informational: read the table in the job summary.
@@ -149,4 +152,5 @@ jobs:
           (cd head && go test -run='^$' -bench=. -benchmem -count=6 ./... > ../head.txt)
       - name: Compare
         run: |
-          go run golang.org/x/perf/cmd/benchstat@latest base.txt head.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          # Pinned to a pseudo-version: golang.org/x/perf has no tags.
+          go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce base.txt head.txt | tee -a "$GITHUB_STEP_SUMMARY"

@@ -28,7 +28,11 @@ jobs:
 
   scorecard:
     runs-on: ubuntu-latest
+    # Permissions declared on a job replace the workflow's, so contents: read
+    # has to be repeated here: without it the checkout of a private
+    # repository fails.
     permissions:
+      contents: read
       security-events: write # upload the results to code scanning
       id-token: write # publish the results to the public Scorecard API
     steps:
