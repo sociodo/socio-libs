@@ -100,9 +100,9 @@ The test database must allow creating roles and tables: the row-level
 security tests switch to a role without `BYPASSRLS`. Other targets:
 `make fuzz-short`, `make bench`, `make vuln`, `make generate`.
 
-Changes go through pull requests with signed commits. How changes get in and
-how to report a vulnerability: [SECURITY.md](SECURITY.md). The rules for
-working in the repository: [CLAUDE.md](CLAUDE.md).
+Changes go through pull requests with signed commits, and dependency versions
+are raised only when needed: see [CONTRIBUTING.md](CONTRIBUTING.md). To
+report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## License
 

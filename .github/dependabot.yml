@@ -1,11 +1,24 @@
+# socio-libs is a library: the minimum version it requires of a dependency is
+# imposed on every application that imports it. So version updates arrive as
+# one grouped pull request a month per ecosystem, to be read and mostly
+# declined (see CONTRIBUTING.md). Security updates are not grouped: each one
+# still opens its own pull request as soon as it is published.
 version: 2
 updates:
   - package-ecosystem: gomod
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+      interval: monthly
+    groups:
+      gomod:
+        applies-to: version-updates
+        patterns: ["*"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns: ["*"]
