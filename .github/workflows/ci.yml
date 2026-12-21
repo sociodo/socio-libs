@@ -57,6 +57,43 @@ jobs:
       - name: Fuzz, briefly
         run: make fuzz-short
 
+  # The suite against the newest pgx, without raising our minimum: an
+  # application may already run a newer pgx than go.mod asks for, and pgx
+  # 5.11 changed its keyword/value parser, and with it what pg has to scrub
+  # out of errors. go get changes go.mod on this runner only; nothing is
+  # committed.
+  latest-deps:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sociolibs
+          POSTGRES_PASSWORD: sociolibs
+          POSTGRES_DB: sociolibs
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sociolibs"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SOCIOLIBS_TEST_DATABASE_URL: postgres://sociolibs:sociolibs@localhost:5432/sociolibs?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Newest pgx, on this runner only
+        run: |
+          go get github.com/jackc/pgx/v5@latest
+          go mod tidy
+          go list -m github.com/jackc/pgx/v5 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Tests (race detector, real PostgreSQL)
+        run: go test -race -count=1 ./...
+      - name: Fuzz, briefly
+        run: make fuzz-short
+
   lint:
     runs-on: ubuntu-latest
     steps:
