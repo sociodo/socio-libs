@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -142,20 +144,67 @@ var (
 	userinfo      = regexp.MustCompile(`://[^/@:]*:([^@/]*)@`)
 )
 
+// cuts are where a URL or keyword/value parser may split a password (pgx
+// also splits hosts at commas, and host from port at a colon).
+const cuts = "/?#@,:;=&'\"\\ \t\r\n"
+
+// kvUnescaper undoes keyword/value quoting: \' and \\.
+var kvUnescaper = strings.NewReplacer(`\'`, `'`, `\\`, `\`)
+
 // scrub removes from msg every password found in dsn, raw and decoded.
+//
+// First it drops the copy of the connection string that pgx puts in its
+// parse errors ("cannot parse `…`: why"): the reason is what helps, and a
+// connection string that failed to parse is exactly the one whose password
+// nobody can reliably find in it (an unquoted keyword/value password with a
+// space in it is two words to the parser).
 func scrub(msg, dsn string) string {
+	const echo = "cannot parse `"
+	if i := strings.Index(msg, echo); i >= 0 {
+		if j := strings.LastIndex(msg, "`: "); j > i {
+			msg = msg[:i] + "cannot parse the connection string" + msg[j+1:]
+		} else {
+			msg = msg[:i] + "cannot parse the connection string"
+		}
+	}
 	var secrets []string
+	// keep adds v as it is and as Go quotes it inside an error message
+	// (invalid UTF-8 and control characters come out escaped: \xff).
+	keep := func(v string) {
+		secrets = append(secrets, v)
+		if q := strconv.Quote(v); q[1:len(q)-1] != v {
+			secrets = append(secrets, q[1:len(q)-1])
+		}
+	}
 	add := func(v string) {
 		v = strings.Trim(v, "'")
 		if v == "" {
 			return
 		}
-		secrets = append(secrets, v)
+		forms := []string{v}
 		if d, err := url.QueryUnescape(v); err == nil && d != v {
-			secrets = append(secrets, d)
+			forms = append(forms, d) // pgx decodes a percent-encoded password
 		}
 		if e := url.QueryEscape(v); e != v {
-			secrets = append(secrets, e)
+			forms = append(forms, e)
+		}
+		if u := kvUnescaper.Replace(v); u != v {
+			forms = append(forms, u)
+		}
+		for _, f := range forms {
+			keep(f)
+			// A password is cut where a parser sees a delimiter: in a raw
+			// URL, "user:pa#ss@host" parses as host "user", port "pa", and
+			// the error quotes the port; pgx splits hosts at commas. Every
+			// piece a parser could have cut out goes too, of every form
+			// (found by FuzzErrorsNeverCarryThePassword). Pieces shorter
+			// than three bytes are left: they would blank out ordinary words
+			// of the message and give little away.
+			for _, piece := range strings.FieldsFunc(f, func(r rune) bool { return strings.ContainsRune(cuts, r) }) {
+				if len(piece) >= 3 && piece != f {
+					keep(piece)
+				}
+			}
 		}
 	}
 	for _, re := range []*regexp.Regexp{kvPassword, queryPassword, userinfo} {
@@ -163,11 +212,23 @@ func scrub(msg, dsn string) string {
 			add(m[1])
 		}
 	}
+	// Go's URL parser takes the userinfo up to the LAST "@"; a raw password
+	// may hold an "@" of its own, which the regexp above stops at.
+	if _, rest, ok := strings.Cut(dsn, "://"); ok {
+		if at := strings.LastIndex(rest, "@"); at >= 0 {
+			if _, pw, ok := strings.Cut(rest[:at], ":"); ok {
+				add(pw)
+			}
+		}
+	}
 	if u, err := url.Parse(dsn); err == nil && u.User != nil {
 		if p, ok := u.User.Password(); ok {
 			add(p)
 		}
 	}
+	// Longest first, so a whole password is replaced before a piece of it
+	// breaks it up.
+	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
 	for _, s := range secrets {
 		msg = strings.ReplaceAll(msg, s, "xxxxx")
 	}

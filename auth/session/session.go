@@ -99,7 +99,9 @@ func (c Cookie) write(w http.ResponseWriter, value string, maxAge int) {
 	if c.Name == "" {
 		panic("session: Cookie.Name is empty; the cookie would be dropped silently")
 	}
-	http.SetCookie(w, &http.Cookie{
+	// Secure unless the application asked for Insecure, which exists for
+	// http://localhost; HttpOnly and SameSite are fixed.
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure is !c.Insecure, on purpose (see Cookie.Insecure)
 		Name:     c.Name,
 		Value:    value,
 		Path:     "/",

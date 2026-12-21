@@ -2,6 +2,8 @@ module github.com/sociodo/socio-libs
 
 go 1.26.3
 
+toolchain go1.27.5
+
 require (
 	github.com/a-h/templ v0.3.1020
 	github.com/uptrace/bun v1.2.18

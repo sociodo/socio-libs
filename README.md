@@ -51,6 +51,18 @@ make test
 The test database must allow creating roles and tables: the row-level
 security tests create a role without `BYPASSRLS` and switch to it.
 
+| Target | What it does |
+|---|---|
+| `make test` | vet, and every test against the database |
+| `make policy` | the rules library code lives by (`internal/policy`) |
+| `make fuzz-short` | every fuzz target, 15 seconds each |
+| `make bench` | the benchmarks of the hot paths |
+| `make vuln` | `govulncheck` |
+| `make generate` | regenerate the templ components |
+
+Contributions go through pull requests; see [SECURITY.md](SECURITY.md) for
+how changes get in and how to report a vulnerability.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

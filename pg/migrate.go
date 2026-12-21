@@ -172,5 +172,7 @@ func (m *Migrator) ensureSchema(ctx context.Context) (err error) {
 func lockID(name string) int64 {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte("socio-libs/pg:" + name))
-	return int64(h.Sum64())
+	// Wraps on purpose: any int64 is a valid advisory lock key, and the value
+	// must stay the same across releases.
+	return int64(h.Sum64()) //nolint:gosec // G115: the wrap is the point
 }

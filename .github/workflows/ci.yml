@@ -1,0 +1,156 @@
+# CI for socio-libs. Every job runs with read-only permissions; nothing here
+# holds a secret or can write to the repository.
+#
+# Actions are pinned by commit SHA (pinact keeps them pinned): a tag like @v5
+# can be moved by whoever controls the action's repository, a SHA cannot.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sociolibs
+          POSTGRES_PASSWORD: sociolibs
+          POSTGRES_DB: sociolibs
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sociolibs"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SOCIOLIBS_TEST_DATABASE_URL: postgres://sociolibs:sociolibs@localhost:5432/sociolibs?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Module is tidy and verified
+        run: |
+          go mod tidy -diff
+          go mod verify
+      - name: Formatting
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: Generated templ files match their source
+        run: |
+          make generate
+          git diff --exit-code -- '*_templ.go'
+      - name: Vet
+        run: go vet ./...
+      - name: Tests (race detector, real PostgreSQL)
+        run: go test -race -count=1 ./...
+      - name: Fuzz, briefly
+        run: make fuzz-short
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.16.0
+
+  vulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make vuln
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low
+          allow-licenses: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, MPL-2.0
+
+  # Reports API changes against the last tag. Informational while we are in v0:
+  # it does not fail, but the report has to be read before merging.
+  api-diff:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: gorelease against the latest tag
+        run: |
+          base="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+          if [ -z "$base" ]; then echo "No tag yet."; exit 0; fi
+          # Pinned like every other tool here: @latest would run whatever
+          # was published last. golang.org/x/exp has no tags, so the pin is
+          # a pseudo-version.
+          go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261218190411-d2ce13eaf1d9 -base="$base" | tee -a "$GITHUB_STEP_SUMMARY" || true
+
+  # Benchmarks of the hot paths, this branch against main, compared with
+  # benchstat. Informational: read the table in the job summary.
+  bench:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sociolibs
+          POSTGRES_PASSWORD: sociolibs
+          POSTGRES_DB: sociolibs
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sociolibs"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SOCIOLIBS_TEST_DATABASE_URL: postgres://sociolibs:sociolibs@localhost:5432/sociolibs?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.base_ref }}
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: head/go.mod
+      - name: Run benchmarks
+        run: |
+          (cd base && go test -run='^$' -bench=. -benchmem -count=6 ./... > ../base.txt) || true
+          (cd head && go test -run='^$' -bench=. -benchmem -count=6 ./... > ../head.txt)
+      - name: Compare
+        run: |
+          # Pinned to a pseudo-version: golang.org/x/perf has no tags.
+          go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce base.txt head.txt | tee -a "$GITHUB_STEP_SUMMARY"

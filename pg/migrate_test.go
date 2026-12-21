@@ -33,7 +33,7 @@ func TestMigrationsUpDownAndReadiness(t *testing.T) {
 	ctx := testCtx(t)
 	schema := tempSchema(t, pool)
 	db := pg.SQL(pool)
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 
 	// A schema-qualified version table that does not exist yet: Up creates
 	// the schema it lives in.
@@ -89,7 +89,7 @@ func TestConcurrentUpRunsEachMigrationOnce(t *testing.T) {
 	for range 4 {
 		wg.Go(func() {
 			db := pg.SQL(pool)
-			defer db.Close()
+			defer func() { _ = db.Close() }()
 			m, err := pg.NewMigrator(db, pg.Migrations{FS: migrationsIn(schema), Table: table})
 			if err == nil {
 				err = m.Up(ctx)
@@ -134,7 +134,7 @@ func TestConcurrentUpCreatesTheSchemaOnce(t *testing.T) {
 		for range 8 {
 			wg.Go(func() {
 				db := pg.SQL(pool)
-				defer db.Close()
+				defer func() { _ = db.Close() }()
 				m, err := pg.NewMigrator(db, pg.Migrations{FS: migrationsIn(data), Table: versions + ".goose_db_version"})
 				if err == nil {
 					err = m.Up(ctx)

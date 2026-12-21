@@ -142,7 +142,7 @@ func (d sqlDB) Exec(ctx context.Context, query string, args ...any) (Result, err
 }
 
 func (d sqlDB) Query(ctx context.Context, query string, args ...any) (Rows, error) {
-	rows, err := d.q.QueryContext(ctx, query, args...)
+	rows, err := d.q.QueryContext(ctx, query, args...) //nolint:rowserrcheck // the caller iterates the rows and checks Err
 	if err != nil {
 		return nil, err
 	}
