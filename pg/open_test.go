@@ -86,6 +86,19 @@ func TestErrorsNeverCarryThePassword(t *testing.T) {
 		}
 	}
 
+	// An unquoted keyword/value password with spaces is several words to the
+	// parser, and pgx from v5.11 quotes one of them in its error. The
+	// password may even hold what looks like a keyword=value pair.
+	for _, pw := range []string{"Fr0nt-half Back-half", "Fr0nt-half x=1 Back-half"} {
+		_, err := pg.ParseConfig(pg.Config{URL: "host=h password = " + pw + " pool_max_conns=10"})
+		if err == nil {
+			continue // pgx before v5.11 takes the extra words as parameters
+		}
+		if msg := err.Error(); strings.Contains(msg, "Fr0nt-half") || strings.Contains(msg, "Back-half") {
+			t.Errorf("password %q: the error repeats part of it: %v", pw, err)
+		}
+	}
+
 	// And a URL that parses but whose server is not there.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

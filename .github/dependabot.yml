@@ -13,6 +13,19 @@ updates:
       gomod:
         applies-to: version-updates
         patterns: ["*"]
+    ignore:
+      # bun 1.3 takes int64 in Limit, Offset and ScanAndCount and rejects NUL
+      # bytes in arguments, which breaks nitro. It waits for its own plan;
+      # remove this entry when that plan lands.
+      #
+      # update-types, not versions: GitHub documents ignore as applying to
+      # security updates too, and a versions range would also hold back a
+      # security fix of bun. The version-update:* types are about version
+      # updates; the reference says update-types "only affects version
+      # updates, not security updates" (it says so under allow, and is silent
+      # under ignore).
+      - dependency-name: "github.com/uptrace/bun*"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /

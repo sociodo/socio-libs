@@ -14,6 +14,15 @@
 # protected files on purpose, the maintainer starts Claude Code with
 # SOCIOLIBS_POLICY_EDIT=1 in the environment (the agent cannot set it: the
 # hook inherits Claude Code's environment, not the agent's shell).
+#
+# What it lets through on purpose:
+# - reading git's configuration (git config --get, --list, get, list);
+# - reading anything under ~/.claude/ from the shell (Claude Code's own
+#   directory, not this repository's .claude/);
+# - writing, with Edit or Write only, in this project's memory directory,
+#   ~/.claude/projects/<project>/memory/. Everything else under ~/.claude/
+#   stays blocked: settings there can turn hooks off.
+# guard_test.sh, next to this file, runs these cases.
 set -uo pipefail
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -26,6 +35,24 @@ tool="$(jq -r '.tool_name // ""' <<<"$input")"
 
 protected='(^|[/[:space:]"'"'"'=])(\.github/|\.claude/|internal/policy/|\.golangci\.yml|SECURITY\.md|CODEOWNERS)'
 
+# Claude Code's own directory, as a command may spell it. Only the exact home
+# prefix counts: this repository's .claude/ lives under $HOME too, but never
+# directly in it.
+home="${HOME:-}"
+home_re='(~|\$HOME|\$\{HOME\}|"\$HOME"|"\$\{HOME\}"'
+if [[ -n "$home" ]]; then
+  home_re+="|$(sed -E 's/[][\.*^$+?(){}|/]/\\&/g' <<<"$home")"
+fi
+home_re+=')/\.claude/'
+
+# This project's memory directory, the one place under ~/.claude/ an agent
+# may write. Claude Code names it after the project path, with every
+# character that is not a letter or a digit turned into "-".
+memory_dir=""
+if [[ -n "$home" && -n "${CLAUDE_PROJECT_DIR:-}" ]]; then
+  memory_dir="$home/.claude/projects/$(sed -E 's/[^A-Za-z0-9]/-/g' <<<"$CLAUDE_PROJECT_DIR")/memory/"
+fi
+
 block() {
   echo "Blocked by .claude/hooks/guard.sh: $1" >&2
   echo "This needs the maintainer. Stop and ask in the chat; do not look for another way to do it." >&2
@@ -35,6 +62,12 @@ block() {
 case "$tool" in
   Edit|Write|MultiEdit|NotebookEdit)
     path="$(jq -r '.tool_input.file_path // .tool_input.notebook_path // ""' <<<"$input")"
+    # The memory directory, spelled plainly: no "." or ".." segments and no
+    # doubled slashes, so the prefix cannot be walked out of.
+    if [[ -n "$memory_dir" && "$path" == "$memory_dir"?* ]] \
+      && ! [[ "$path" =~ (^|/)\.\.?(/|$) || "$path" == *//* ]]; then
+      exit 0
+    fi
     if [[ "$path" =~ $protected ]] && [[ "${SOCIOLIBS_POLICY_EDIT:-}" != "1" ]]; then
       block "editing $path changes the repository's safety net."
     fi
@@ -67,14 +100,39 @@ case "$tool" in
       block "merging, releasing or changing repository settings."
     fi
 
-    # Weakening signatures or skipping hooks.
-    if grep -Eq 'gpgsign[[:space:]=]*false|--no-gpg-sign|--no-verify|commit\.gpgsign' <<<"$cmd"; then
-      block "turning off commit signing or skipping hooks."
+    # Weakening signatures or skipping hooks. The command is checked piece by
+    # piece (split at ; & | and newlines), and a piece that only reads git's
+    # configuration is skipped: "git config --get commit.gpgsign" changes
+    # nothing. A piece with a command substitution is never skipped, since
+    # the substitution runs whatever it holds.
+    while IFS= read -r piece; do
+      if grep -Eq '^[[:space:]]*git[[:space:]]+config([[:space:]]+(--(local|global|system|worktree|show-origin|show-scope|null|name-only|includes|no-includes|type=[^[:space:]]+)|-z))*[[:space:]]+(--get|--get-all|--get-regexp|--get-urlmatch|--list|-l|get|list)([[:space:]]|$)' <<<"$piece" \
+        && ! grep -Eq '\$\(|`|<\(|>\(' <<<"$piece"; then
+        continue
+      fi
+      if grep -Eq 'gpgsign[[:space:]=]*false|--no-gpg-sign|--no-verify|commit\.gpgsign' <<<"$piece"; then
+        block "turning off commit signing or skipping hooks."
+      fi
+    done < <(tr ';&|' '\n\n\n' <<<"$cmd")
+
+    # Writing from the shell. Redirections that write no file (2>&1, >&2,
+    # >/dev/null) do not count.
+    writecmd="$(sed -E 's#[0-9&]?>>?[[:space:]]*/dev/null##g; s#[0-9]*>&[0-9-]+##g' <<<"$cmd")"
+    writes=0
+    if grep -Eq '>|(^|[[:space:]])tee([[:space:]]|$)|sed[[:space:]]+-i|perl[[:space:]]+-i|(^|[[:space:]])(mv|cp|rm|chmod|ln)[[:space:]]|git[[:space:]]+(checkout|restore|rm|mv)|python|ruby|node' <<<"$writecmd"; then
+      writes=1
     fi
 
-    # Writing to protected files from the shell.
-    if grep -Eq "$protected" <<<"$cmd" && [[ "${SOCIOLIBS_POLICY_EDIT:-}" != "1" ]] \
-      && grep -Eq '>|(^|[[:space:]])tee([[:space:]]|$)|sed[[:space:]]+-i|perl[[:space:]]+-i|(^|[[:space:]])(mv|cp|rm|chmod|ln)[[:space:]]|git[[:space:]]+(checkout|restore|rm|mv)|python|ruby|node' <<<"$cmd"; then
+    # ~/.claude/ may be read from the shell, never written: its settings can
+    # turn hooks off. Memory is written with Edit or Write.
+    if [[ "$writes" == 1 ]] && grep -Eq "$home_re" <<<"$cmd"; then
+      block "writing under ~/.claude/ from the shell (use Edit or Write for this project's memory)."
+    fi
+
+    # This repository's protected files. ~/.claude/ is Claude Code's, not
+    # this repository's .claude/, so it is taken out before the match.
+    repocmd="$(sed -E "s#$home_re#HOME_CLAUDE/#g" <<<"$cmd")"
+    if [[ "$writes" == 1 ]] && grep -Eq "$protected" <<<"$repocmd" && [[ "${SOCIOLIBS_POLICY_EDIT:-}" != "1" ]]; then
       block "writing to a protected file from the shell."
     fi
     ;;
