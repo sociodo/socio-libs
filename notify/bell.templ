@@ -1,0 +1,130 @@
+package notify
+
+import "strconv"
+
+// BellConfig is the bell. The application provides the routes:
+//
+//   - PanelURL: GET that returns the list (HTML, @List) when the bell opens.
+//   - SeenURL: POST that marks the notices seen (MarkSeen). It carries the
+//     CSRF token of the <body>'s data-csrf attribute in the X-CSRF-Token
+//     header, like every POST here.
+//   - CountURL: GET that returns {"unseen": n}; asked every 2 minutes while
+//     the tab is visible.
+//   - SubscribeURL and UnsubscribeURL: POST with the browser's subscription
+//     (JSON). Without PublicKey the device switch is not offered.
+type BellConfig struct {
+	Count          int
+	PanelURL       string
+	SeenURL        string
+	CountURL       string
+	AllURL         string
+	SubscribeURL   string
+	UnsubscribeURL string
+	// PublicKey is the VAPID public key, base64 URL.
+	PublicKey string
+	Phrases   Phrases
+}
+
+func badgeText(n int) string {
+	if n > 99 {
+		return "99+"
+	}
+	return strconv.Itoa(n)
+}
+
+// Bell is the button with the number of unseen notices, and its panel.
+templ Bell(c BellConfig) {
+	{{ p := c.Phrases.withDefaults() }}
+	<div
+		class="notify"
+		data-notify
+		data-panel={ c.PanelURL }
+		data-seen={ c.SeenURL }
+		data-count={ c.CountURL }
+		data-subscribe={ c.SubscribeURL }
+		data-unsubscribe={ c.UnsubscribeURL }
+		data-key={ c.PublicKey }
+		data-text={ p.data() }
+	>
+		<button type="button" class="notify-bell" aria-haspopup="dialog" aria-expanded="false" aria-label={ p.aria(c.Count) }>
+			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
+				<path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
+			</svg>
+			<span class="notify-badge" data-notify-badge hidden?={ c.Count == 0 }>{ badgeText(c.Count) }</span>
+		</button>
+		<div class="notify-panel" role="dialog" aria-label={ p.Label } hidden>
+			<div class="notify-head">
+				<strong>{ p.Label }</strong>
+			</div>
+			<div class="notify-body" data-notify-body>
+				<p class="notify-empty">{ p.Loading }</p>
+			</div>
+			<div class="notify-push" data-notify-push hidden></div>
+			if c.AllURL != "" {
+				<a class="notify-all" href={ templ.SafeURL(c.AllURL) }>{ p.All }</a>
+			}
+		</div>
+	</div>
+}
+
+// ListConfig is how a list of notices is drawn.
+type ListConfig struct {
+	// OpenURL is the route that opens a notice: OpenURL + id. Empty: the
+	// notice's own URL.
+	OpenURL string
+	// Empty is what it says when there is nothing.
+	Empty string
+	// Ago says how long ago ("5 min ago"); nil leaves it out.
+	Ago func(Notice) string
+}
+
+func (c ListConfig) href(n Notice) templ.SafeURL {
+	if c.OpenURL != "" {
+		return templ.SafeURL(c.OpenURL + n.ID)
+	}
+	if n.URL == "" {
+		return "#"
+	}
+	return templ.URL(n.URL)
+}
+
+// List is a list of notices (the panel's, and a page's).
+templ List(items []Notice, c ListConfig) {
+	if len(items) == 0 {
+		<p class="notify-empty">{ c.Empty }</p>
+	} else {
+		<ul class="notify-list">
+			for _, n := range items {
+				<li class={ "notify-item", "lvl-" + n.Level, templ.KV("unseen", n.Unseen), templ.KV("closed", !n.Open()) }>
+					<a href={ c.href(n) }>
+						<span class="notify-dot" aria-hidden="true"></span>
+						<span class="notify-text">
+							<span class="notify-title">{ n.Title }</span>
+							if n.Body != "" {
+								<span class="notify-sub">{ n.Body }</span>
+							}
+							if c.Ago != nil {
+								<span class="notify-ago">{ c.Ago(n) }</span>
+							}
+						</span>
+					</a>
+				</li>
+			}
+		</ul>
+	}
+}
+
+// PushSettings is the device switch on its own, for a settings page or an
+// application without a bell (the panel has its own). The JS draws it. It uses
+// SubscribeURL, UnsubscribeURL, PublicKey and Phrases.
+templ PushSettings(c BellConfig) {
+	<div
+		class="notify-push notify-push-page"
+		data-notify-push-page
+		data-subscribe={ c.SubscribeURL }
+		data-unsubscribe={ c.UnsubscribeURL }
+		data-key={ c.PublicKey }
+		data-text={ c.Phrases.data() }
+	></div>
+}

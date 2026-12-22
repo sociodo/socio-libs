@@ -1,0 +1,158 @@
+/* The bell of socio-libs/notify. The application changes how it looks with
+   these variables, without touching this file. */
+.notify, .notify-push-page, .notify-list, .notify-empty {
+  --notify-bg: #fff;
+  --notify-fg: #111;
+  --notify-muted: #5f6661;
+  --notify-line: #e3e5e3;
+  --notify-hover: #f4f5f4;
+  --notify-accent: #d7261e;
+  --notify-accent-fg: #fff;
+  --notify-warn: #c98a00;
+  --notify-radius: 10px;
+  --notify-shadow: 0 12px 32px rgb(0 0 0 / .18);
+}
+.notify { position: relative; display: inline-flex; }
+.notify-bell {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.notify-bell:hover { background: rgb(127 127 127 / .14); }
+.notify-bell:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.notify-badge {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--notify-accent);
+  color: var(--notify-accent-fg);
+  font: 700 11px/19px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--notify-ring, #111);
+}
+.notify-badge[hidden] { display: none; }
+.notify-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: min(23rem, calc(100vw - 24px));
+  max-height: min(70vh, 34rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--notify-bg);
+  color: var(--notify-fg);
+  border: 1px solid var(--notify-line);
+  border-radius: var(--notify-radius);
+  box-shadow: var(--notify-shadow);
+  text-align: left;
+}
+.notify-panel[hidden] { display: none; }
+.notify-head {
+  padding: .8rem 1rem;
+  border-bottom: 1px solid var(--notify-line);
+}
+.notify-body { overflow-y: auto; overscroll-behavior: contain; }
+.notify-empty {
+  margin: 0;
+  padding: 1.6rem 1.2rem;
+  color: var(--notify-muted);
+  text-align: center;
+  line-height: 1.45;
+}
+.notify-list { list-style: none; margin: 0; padding: 0; }
+.notify-item + .notify-item { border-top: 1px solid var(--notify-line); }
+.notify-item a {
+  display: flex;
+  gap: .7rem;
+  padding: .75rem 1rem;
+  color: inherit;
+  text-decoration: none;
+}
+.notify-item a:hover, .notify-item a:focus-visible { background: var(--notify-hover); }
+.notify-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-top: .38rem;
+  border-radius: 999px;
+  background: var(--notify-muted);
+}
+.notify-item.lvl-warn .notify-dot { background: var(--notify-warn); }
+.notify-item.lvl-bad .notify-dot { background: var(--notify-accent); }
+.notify-item.closed .notify-dot { background: transparent; box-shadow: inset 0 0 0 2px var(--notify-line); }
+.notify-text { display: grid; gap: .15rem; min-width: 0; }
+.notify-title { font-weight: 600; line-height: 1.3; }
+.notify-item.unseen .notify-title::after {
+  content: "nuevo";
+  margin-left: .4rem;
+  padding: 0 .35rem;
+  border-radius: 4px;
+  background: var(--notify-accent);
+  color: var(--notify-accent-fg);
+  font-size: .7em;
+  font-weight: 700;
+  vertical-align: .12em;
+}
+.notify-item.closed .notify-title { color: var(--notify-muted); font-weight: 500; }
+.notify-sub { color: var(--notify-muted); font-size: .92em; line-height: 1.35; }
+.notify-ago { color: var(--notify-muted); font-size: .8em; }
+.notify-push {
+  display: grid;
+  gap: .5rem;
+  padding: .8rem 1rem;
+  border-top: 1px solid var(--notify-line);
+  background: var(--notify-hover);
+}
+.notify-push[hidden] { display: none; }
+.notify-push-text { margin: 0; color: var(--notify-muted); font-size: .9em; line-height: 1.4; }
+.notify-push-btn {
+  justify-self: start;
+  min-height: 40px;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--notify-fg);
+  color: var(--notify-bg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.notify-push-btn.off { background: transparent; color: var(--notify-fg); box-shadow: inset 0 0 0 1px var(--notify-line); }
+.notify-push-btn:disabled { opacity: .6; cursor: progress; }
+.notify-all {
+  display: block;
+  padding: .75rem 1rem;
+  border-top: 1px solid var(--notify-line);
+  color: var(--notify-fg);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+.notify-all:hover { background: var(--notify-hover); }
+.notify-push-page { border: 1px solid var(--notify-line); border-radius: var(--notify-radius); }
+/* On a phone the panel goes from edge to edge under the bell (the JS says
+   where the bell ends). */
+@media (max-width: 640px) {
+  .notify-panel {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(100dvh - var(--notify-top, 72px) - 88px);
+    top: var(--notify-top, 72px);
+  }
+}
