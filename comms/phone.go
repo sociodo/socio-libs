@@ -44,9 +44,16 @@ func Digits(s string) string {
 
 // Clean is the number to store: the digits and, for a number of this country
 // written with its calling code ("1 809…"), without the code. The same number
-// is never stored two ways, and searching by phone finds it.
+// is never stored two ways, and searching by phone finds it. "00" in front is
+// "+", and goes too.
+//
+// It keeps only digits, so it also accepts what is not a phone number: check
+// International on what was typed to know whether it can be written to.
 func (p Phones) Clean(s string) string {
 	d := Digits(s)
+	if n, _, ok := parsePhone(s); ok {
+		d = n
+	}
 	if local, ok := strings.CutPrefix(d, p.Country); ok && len(local) == p.LocalLen && p.ownArea(local) {
 		return local
 	}
@@ -64,18 +71,60 @@ func (p Phones) Display(s string) string {
 }
 
 // International is the full number with the calling code and without "+", as
-// wa.me and the others want it. A local number gets the code in front; one
-// that already has it (longer than a local one, up to 15 digits) stays as it
-// is. It returns "" when the number cannot be written to.
+// wa.me and the others want it, or "" when what was typed is not clearly one
+// phone number: a link to a made-up number writes to a stranger.
+//
+//   - A local number with one of the country's own area codes gets the calling
+//     code in front. One that already has it does not get it twice.
+//   - Any other number stays as it comes: with "+" ("+34 612…"), with "00"
+//     instead of "+", or with its calling code and neither.
+//   - No link: letters, an extension, a "+" that is not at the start, fewer
+//     than 8 digits or more than 15 (the most E.164 allows), a leading zero,
+//     this country's calling code with digits missing or left over, and a
+//     local number with digits left over (what "809-555-0101 ext 2" looks like
+//     once only its digits were stored).
+//
+// Spaces, hyphens, dots and parentheses are separators.
 func (p Phones) International(s string) string {
-	d := p.Clean(s)
-	switch {
-	case len(d) == p.LocalLen:
-		return p.Country + d
-	case len(d) > p.LocalLen && len(d) <= 15:
-		return d
+	d, plus, ok := parsePhone(s)
+	if !ok {
+		return ""
 	}
-	return ""
+	switch {
+	case len(d) == p.LocalLen && p.ownArea(d):
+		d = p.Country + d
+	case strings.HasPrefix(d, p.Country) && len(d) != len(p.Country)+p.LocalLen:
+		return ""
+	case !plus && len(p.Prefixes) > 0 && len(d) > p.LocalLen && p.ownArea(d):
+		return ""
+	}
+	if len(d) < 8 || len(d) > 15 || d[0] == '0' {
+		return ""
+	}
+	return d
+}
+
+// parsePhone returns the digits of a phone number and whether it was written
+// with its calling code marked ("+" or "00" in front, which is dropped). It
+// is not ok when there is anything but digits and separators.
+func parsePhone(s string) (digits string, plus, ok bool) {
+	s = strings.TrimSpace(s)
+	s, plus = strings.CutPrefix(s, "+")
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case strings.ContainsRune(" -.()", r):
+		default:
+			return "", false, false
+		}
+	}
+	digits = b.String()
+	if rest, found := strings.CutPrefix(digits, "00"); found && !plus {
+		digits, plus = rest, true
+	}
+	return digits, plus, true
 }
 
 func (p Phones) ownArea(local string) bool {

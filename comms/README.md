@@ -42,6 +42,18 @@ for _, a := range comms.Actions(who, msg,
 `Display` the form to read, `International` the form links need. `comms.DR`
 is the Dominican Republic.
 
+| Typed | `International` |
+|---|---|
+| `809-555-0101` (own area code) | `18095550101` |
+| `+1 809 555 0101`, `1-809-555-0101`, `001 809…` | `18095550101`, not twice |
+| `+34 612 345 678` (foreign) | as it comes |
+| letters, an extension, too short or too long | `""`: no link |
+
+A foreign number without its calling code stays as it comes too: only the
+country's own area codes tell that the code is missing. `Clean` keeps digits
+only, so an extension is lost once stored: check `International` on what the
+person typed if the application wants to say the number is wrong.
+
 ## What it refuses
 
 Whatever the person typed goes into a link someone will tap, so:
