@@ -73,6 +73,7 @@ by" counts the applications that import the package today.
 | [`auth/session`](auth/session) | The schema-free half of a session: token, stored hash, cookie, CSRF, same-origin. | 1 app |
 | [`nitro`](nitro) | List views: search, filters, sort and pagination from an allowlist, plus a mandatory row scope. | 3 apps |
 | [`nitro/ui`](nitro/ui) | templ + htmx components for those lists. | 2 apps |
+| [`notify`](notify) | A bell with what needs attention, opened and closed by what is true, and messages to people through any channel (Web Push first). | new, no app yet |
 | [`pg`](pg) | The database contract the packages share (pgx and `database/sql`), tenant isolation with row-level security, embedded migrations. | new, no app yet |
 
 ## Principles
