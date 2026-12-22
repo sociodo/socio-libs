@@ -45,10 +45,15 @@ var denied = map[string]string{
 
 // restricted may only be imported by the listed directories (relative to the
 // repository root). net/http is for handlers, cookies and request parsing;
-// none of these packages may make outbound requests (checked below).
+// none of these packages may make outbound requests (checked below), except
+// notify/webpush: posting to the browsers' push services is what it is for. It
+// needs net to check the address after resolving it, right before connecting,
+// and its third-party client may not be imported from anywhere else.
 var restricted = map[string][]string{
-	"net":      {"auth/throttle"},
-	"net/http": {"auth/throttle", "auth/session", "nitro"},
+	"net":      {"auth/throttle", "notify/webpush"},
+	"net/http": {"auth/throttle", "auth/session", "nitro", "notify/webpush"},
+
+	"github.com/SherClockHolmes/webpush-go": {"notify/webpush"},
 }
 
 // thirdParty is every module outside the standard library that library code
@@ -61,6 +66,7 @@ var thirdParty = []string{
 	"github.com/pressly/goose/v3",
 	"github.com/a-h/templ",
 	"golang.org/x/crypto",
+	"github.com/SherClockHolmes/webpush-go",
 }
 
 // outbound are selector calls that would make a library talk to the network
