@@ -1,0 +1,23 @@
+{
+  "keys": "k2026:AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=,k2025:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+  "mac": {
+    "context": "aG9zcGVkYS9maWVsZGNyeXB0L21hYy92MQBpZF9kb2N1bWVudAALj24eUrFML488ak0unHsR",
+    "sum": "Hy24J8CO4f3BQm4j8y4cDWdRnJU+VhYfbygJ7daQs7M=",
+    "value": "00112345678"
+  },
+  "mac_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=",
+  "values": [
+    {
+      "context": "aG9zcGVkYS9maWVsZGNyeXB0L3YxAHRlbmFudHMAaWRfbnVtYmVyAHwaPFI/Dk1cmlMNHo87KhA=",
+      "key_id": "k2026",
+      "plain": "001-1234567-8",
+      "sealed": "AQVrMjAyNjVs/OO1+xNGyDj9WNho612y28XcfqHXo5Hu3kTxRKofRdE8uV9GdzM7W5+6FHzwIH5txF+EnBoEkLZEP+27ag52ViaOvoUrrS9pAeHZVbv571LJT0/9fk8CiY+5lmPi1/JBUXc5"
+    },
+    {
+      "context": "aG9zcGVkYS9maWVsZGNyeXB0L3YxAGJhbmtfYWNjb3VudHMAYWNjb3VudF9udW1iZXIAfBo8Uj8OTVyaUw0ejzsqEA==",
+      "key_id": "k2025",
+      "plain": "9601234567",
+      "sealed": "AQVrMjAyNaUDhn293JO1in6C0zUOFnDSDJDidEzthIsXTFlrHe6lUrIf/oHoC/WMTy1D0HhBjQuU4B6lbt+5WXvZlqAQKQMsYnjJFhuCXqiGeIhH4p2bDfdnn1qL6ETZ1H1+NpTTGBV6"
+    }
+  ]
+}
