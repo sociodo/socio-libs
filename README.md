@@ -71,8 +71,10 @@ by" counts the applications that import the package today.
 | [`auth/throttle`](auth/throttle) | Login brute-force brake keyed on email **and** the client IP your own proxies saw. | 4 apps |
 | [`auth/rbac`](auth/rbac) | Role permissions that explain the refusal. | 2 apps |
 | [`auth/session`](auth/session) | The schema-free half of a session: token, stored hash, cookie, CSRF, same-origin. | 1 app |
+| [`envelope`](envelope) | Encryption at rest: a data key per record or value, master keys that rotate, and a keyed hash to search by. | new, no app yet |
 | [`nitro`](nitro) | List views: search, filters, sort and pagination from an allowlist, plus a mandatory row scope. | 3 apps |
 | [`nitro/ui`](nitro/ui) | templ + htmx components for those lists. | 2 apps |
+| [`comms`](comms) | Links that open WhatsApp, a call, an SMS, an email or Instagram with the text written; it sends nothing itself. | 1 app |
 | [`notify`](notify) | A bell with what needs attention, opened and closed by what is true, and messages to people through any channel (Web Push first). | new, no app yet |
 | [`pg`](pg) | The database contract the packages share (pgx and `database/sql`), tenant isolation with row-level security, embedded migrations. | new, no app yet |
 

@@ -9,8 +9,11 @@ test:
 generate:
 	go run github.com/a-h/templ/cmd/templ@v0.3.1020 generate
 
+# v1.1.4 panics on Linux ("unexpected expr: *ast.KeyValueExpr") building SSA
+# for Go 1.27 code; v1.11.0 does not. Dependabot does not update this pin
+# (it is a `go run …@version`, not a go.mod requirement): review it by hand.
 vuln:
-	go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 .PHONY: fuzz-short bench policy
 
