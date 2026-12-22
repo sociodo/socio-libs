@@ -1,0 +1,18 @@
+{
+  "keys": "v1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+  "values": [
+    {
+      "context": "emisor/7/p12",
+      "plain": "the p12 bytes",
+      "sealed": "ARTZTGw+FCs0Xj2eGRdiKaeIharEkGGt5u3XQWSMxtyAUPhPBB3L3qax"
+    },
+    {
+      "context": "emisor/7/clave",
+      "plain": "the password",
+      "sealed": "AYe9gs6/gdC0uSRipa0iT4GJZtfCkDTe4VBxaTuzwe5vXCbJrxpm8UM="
+    }
+  ],
+  "version": "v1",
+  "wrapped": "AQHZBZHuf66WgdJQZnSwmHGANKougmNPHTf/l7Q6e4rD1kahIfnXuznOGho5kCUQ+c4KtC0YcGAC0i8Yeg==",
+  "wrapped_context": "emisor/7/llave"
+}
