@@ -9,9 +9,14 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths-ignore: ["**/*.md", "docs/**"]
 
 permissions:
   contents: read
+
+concurrency:
+  group: weekly-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   vulncheck:
@@ -26,7 +31,10 @@ jobs:
           go-version-file: go.mod
       - run: make vuln
 
+  # Like dependency-review in ci.yml: publishing the result needs a public
+  # repository, so until then it would only burn minutes.
   scorecard:
+    if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
     # Permissions declared on a job replace the workflow's, so contents: read
     # has to be repeated here: without it the checkout of a private

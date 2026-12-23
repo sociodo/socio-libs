@@ -18,11 +18,12 @@ vuln:
 .PHONY: fuzz-short bench policy
 
 # Runs every Fuzz* target briefly. Seeds live in testdata/fuzz.
+FUZZTIME ?= 15s
 fuzz-short:
 	@for pkg in $$(go list ./...); do \
 	  for f in $$(go test -list '^Fuzz' $$pkg | grep '^Fuzz' || true); do \
 	    echo "fuzz $$pkg $$f"; \
-	    go test -run='^$$' -fuzz="^$$f$$" -fuzztime=15s $$pkg || exit 1; \
+	    go test -run='^$$' -fuzz="^$$f$$" -fuzztime=$(FUZZTIME) $$pkg || exit 1; \
 	  done; \
 	done
 

@@ -5,10 +5,14 @@
 # can be moved by whoever controls the action's repository, a SHA cannot.
 name: ci
 
+# Documentation alone does not run it. The heavy jobs (long fuzzing, newest
+# pgx, benchmarks) live in nightly.yml.
 on:
   pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
   push:
     branches: [main]
+    paths-ignore: ["**/*.md", "docs/**"]
 
 permissions:
   contents: read
@@ -54,45 +58,6 @@ jobs:
         run: go vet ./...
       - name: Tests (race detector, real PostgreSQL)
         run: go test -race -count=1 ./...
-      - name: Fuzz, briefly
-        run: make fuzz-short
-
-  # The suite against the newest pgx, without raising our minimum: an
-  # application may already run a newer pgx than go.mod asks for, and pgx
-  # 5.11 changed its keyword/value parser, and with it what pg has to scrub
-  # out of errors. go get changes go.mod on this runner only; nothing is
-  # committed.
-  latest-deps:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: sociolibs
-          POSTGRES_PASSWORD: sociolibs
-          POSTGRES_DB: sociolibs
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U sociolibs"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      SOCIOLIBS_TEST_DATABASE_URL: postgres://sociolibs:sociolibs@localhost:5432/sociolibs?sslmode=disable
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - name: Newest pgx, on this runner only
-        run: |
-          go get github.com/jackc/pgx/v5@latest
-          go mod tidy
-          go list -m github.com/jackc/pgx/v5 | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Tests (race detector, real PostgreSQL)
-        run: go test -race -count=1 ./...
-      - name: Fuzz, briefly
-        run: make fuzz-short
 
   lint:
     runs-on: ubuntu-latest
@@ -153,43 +118,3 @@ jobs:
           # was published last. golang.org/x/exp has no tags, so the pin is
           # a pseudo-version.
           go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261218190411-d2ce13eaf1d9 -base="$base" | tee -a "$GITHUB_STEP_SUMMARY" || true
-
-  # Benchmarks of the hot paths, this branch against main, compared with
-  # benchstat. Informational: read the table in the job summary.
-  bench:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: sociolibs
-          POSTGRES_PASSWORD: sociolibs
-          POSTGRES_DB: sociolibs
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U sociolibs"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      SOCIOLIBS_TEST_DATABASE_URL: postgres://sociolibs:sociolibs@localhost:5432/sociolibs?sslmode=disable
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: head
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.base_ref }}
-          path: base
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: head/go.mod
-      - name: Run benchmarks
-        run: |
-          (cd base && go test -run='^$' -bench=. -benchmem -count=6 ./... > ../base.txt) || true
-          (cd head && go test -run='^$' -bench=. -benchmem -count=6 ./... > ../head.txt)
-      - name: Compare
-        run: |
-          # Pinned to a pseudo-version: golang.org/x/perf has no tags.
-          go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce base.txt head.txt | tee -a "$GITHUB_STEP_SUMMARY"
