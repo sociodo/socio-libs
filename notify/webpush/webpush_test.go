@@ -8,11 +8,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sociodo/socio-libs/notify"
 	"github.com/sociodo/socio-libs/notify/webpush"
@@ -96,7 +98,10 @@ func TestDeliver(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := newBrowser(t)
-	got, err := deliver(t.Context(), b.subscription("https://push.example.com/device"), []byte(`{"title":"Hi"}`))
+	to := func(endpoint string, payload []byte) notify.Delivery {
+		return notify.Delivery{Subscription: b.subscription(endpoint), Payload: payload}
+	}
+	got, err := deliver(t.Context(), to("https://push.example.com/device", []byte(`{"title":"Hi"}`)))
 	if err != nil || got != 201 {
 		t.Fatalf("%d %v", got, err)
 	}
@@ -109,16 +114,36 @@ func TestDeliver(t *testing.T) {
 	if head.Get("TTL") != "43200" || head.Get("Urgency") != "high" || !strings.HasPrefix(head.Get("Authorization"), "vapid t=") {
 		t.Errorf("headers %v", head)
 	}
+	// The message's own urgency and time to live go before the defaults; a
+	// fraction of a second is a whole one, never 0 ("now or never").
+	for ttl, want := range map[time.Duration]string{90 * time.Minute: "5400", 1500 * time.Millisecond: "2", time.Millisecond: "1"} {
+		d := to("https://push.example.com/device", nil)
+		d.Urgency, d.TTL = notify.UrgencyVeryLow, ttl
+		if got, err := deliver(t.Context(), d); err != nil || got != 201 {
+			t.Fatalf("%d %v", got, err)
+		}
+		if head.Get("TTL") != want || head.Get("Urgency") != "very-low" {
+			t.Errorf("%v: TTL %s, Urgency %s", ttl, head.Get("TTL"), head.Get("Urgency"))
+		}
+	}
 	// Gone and redirects come back as they are.
 	for _, status = range []int{410, 302} {
-		if got, err := deliver(t.Context(), b.subscription("https://push.example.com/device"), nil); err != nil || got != status {
+		if got, err := deliver(t.Context(), to("https://push.example.com/device", nil)); err != nil || got != status {
 			t.Errorf("%d: %d %v", status, got, err)
 		}
 	}
-	// A failure does not say which device it was.
+	// Keys that cannot encrypt fail the same way every time: final.
+	bad := to("https://push.example.com/device", nil)
+	bad.Subscription.Keys.P256dh = "not-a-key"
+	if _, err := deliver(t.Context(), bad); !errors.Is(err, notify.ErrPermanent) {
+		t.Errorf("bad keys: %v", err)
+	}
+	// A failure does not say which device it was, and the network may come
+	// back: it is not final.
 	srv.CloseClientConnections()
 	srv.Close()
-	if _, err := deliver(t.Context(), b.subscription("https://push.example.com/secret-device"), nil); err == nil || strings.Contains(err.Error(), "secret-device") {
+	_, err = deliver(t.Context(), to("https://push.example.com/secret-device", nil))
+	if err == nil || strings.Contains(err.Error(), "secret-device") || errors.Is(err, notify.ErrPermanent) {
 		t.Errorf("error %v", err)
 	}
 }

@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -213,19 +216,22 @@ func TestWebPush(t *testing.T) {
 		add(ben, "https://push.example/gone")
 
 		got := map[string]notify.Message{}
-		ch, err := notify.WebPush(notify.WebPushConfig{Icon: "/icon.png",
-			Deliver: func(_ context.Context, s notify.Subscription, payload []byte) (int, error) {
-				switch {
+		broken := 0
+		ch, err := notify.WebPush(notify.WebPushConfig{Icon: "/icon.png", Parallel: 1,
+			Retry: notify.Retry{Attempts: 2, Wait: time.Millisecond, MaxWait: time.Millisecond},
+			Deliver: func(_ context.Context, d notify.Delivery) (int, error) {
+				switch s := d.Subscription; {
 				case strings.HasSuffix(s.Endpoint, "/gone"):
 					return 410, nil
 				case strings.HasSuffix(s.Endpoint, "/broken"):
+					broken++
 					return 500, nil
 				}
 				var m notify.Message
-				if err := json.Unmarshal(payload, &m); err != nil {
+				if err := json.Unmarshal(d.Payload, &m); err != nil {
 					t.Error(err)
 				}
-				got[s.Endpoint] = m
+				got[d.Subscription.Endpoint] = m
 				return 201, nil
 			}})
 		if err != nil {
@@ -236,8 +242,11 @@ func TestWebPush(t *testing.T) {
 			t.Fatal(err)
 		}
 		r, err := n.Send(ctx, db, []string{ben, strings.ToUpper(ana), eva}, notify.Message{Title: "Hi", URL: "/x"})
-		if r.Sent != 2 || !slices.Equal(r.Reached, []string{strings.ToUpper(ana)}) {
+		if r.Sent != 2 || !slices.Equal(r.Reached, []string{strings.ToUpper(ana)}) || !slices.Equal(r.Failed, []string{ben}) {
 			t.Errorf("result %+v", r)
+		}
+		if broken != 2 {
+			t.Errorf("the push service failing was tried %d times", broken)
 		}
 		if err == nil || !strings.Contains(err.Error(), "webpush") || !strings.Contains(err.Error(), "500") {
 			t.Errorf("the failure is not reported: %v", err)
@@ -262,6 +271,112 @@ func TestWebPush(t *testing.T) {
 		_ = notify.Unsubscribe(ctx, db, eva, "https://push.example/ana-phone")
 		if c, _ := notify.Devices(ctx, db, eva); c != 0 {
 			t.Errorf("still there: %d", c)
+		}
+	})
+}
+
+// A message to hundreds of people: delivered a few at a time, the push
+// service's hiccups tried again, its final answers not, and the bookkeeping
+// done once at the end.
+func TestWebPushToMany(t *testing.T) {
+	onBoth(t, func(t *testing.T, db notify.DB) {
+		ctx := t.Context()
+		rows, err := db.Query(ctx, `INSERT INTO push_subscription (user_id, endpoint, p256dh, auth)
+			SELECT gen_random_uuid(), 'https://push.example/' || i, 'k', 'a' FROM generate_series(0, 299) i
+			RETURNING user_id, endpoint`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var users []string
+		kind := map[string]int{} // user → endpoint number mod 10
+		for rows.Next() {
+			var user, endpoint string
+			if err := rows.Scan(&user, &endpoint); err != nil {
+				t.Fatal(err)
+			}
+			var i int
+			_, _ = fmt.Sscanf(endpoint, "https://push.example/%d", &i)
+			users = append(users, user)
+			kind[user] = i % 10
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		_ = rows.Close()
+
+		var (
+			mu             sync.Mutex
+			attempts       = map[string]int{}
+			inFlight, most atomic.Int32
+		)
+		ch, err := notify.WebPush(notify.WebPushConfig{Parallel: 8,
+			Retry: notify.Retry{Wait: time.Millisecond, MaxWait: 2 * time.Millisecond},
+			Deliver: func(_ context.Context, d notify.Delivery) (int, error) {
+				now := inFlight.Add(1)
+				defer inFlight.Add(-1)
+				for m := most.Load(); now > m && !most.CompareAndSwap(m, now); m = most.Load() {
+				}
+				time.Sleep(100 * time.Microsecond)
+				var i int
+				_, _ = fmt.Sscanf(d.Subscription.Endpoint, "https://push.example/%d", &i)
+				mu.Lock()
+				attempts[d.Subscription.Endpoint]++
+				n := attempts[d.Subscription.Endpoint]
+				mu.Unlock()
+				switch i % 10 {
+				case 0:
+					return 410, nil // gone
+				case 1:
+					if n == 1 {
+						return 503, nil // a hiccup
+					}
+				case 2:
+					return 503, nil // down
+				case 3:
+					return 400, nil // final
+				}
+				return 201, nil
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := ch.Send(ctx, db, users, notify.Message{Title: "The water comes back at 3"})
+		var wantReached, wantFailed []string
+		for _, u := range users {
+			switch kind[u] {
+			case 0:
+			case 2, 3:
+				wantFailed = append(wantFailed, u)
+			default:
+				wantReached = append(wantReached, u)
+			}
+		}
+		if r.Sent != 210 || !slices.Equal(r.Reached, wantReached) || !slices.Equal(r.Failed, wantFailed) {
+			t.Errorf("sent %d, reached %d, failed %d", r.Sent, len(r.Reached), len(r.Failed))
+		}
+		if err == nil || !strings.Contains(err.Error(), "answered 503 (30 times)") || !strings.Contains(err.Error(), "answered 400 (30 times)") {
+			t.Errorf("error %v", err)
+		}
+		if m := most.Load(); m > 8 || m < 2 {
+			t.Errorf("%d deliveries at once", m)
+		}
+		for e, n := range attempts {
+			var i int
+			_, _ = fmt.Sscanf(e, "https://push.example/%d", &i)
+			want := map[int]int{1: 2, 2: 3}[i%10]
+			if want == 0 {
+				want = 1
+			}
+			if n != want {
+				t.Errorf("%s: %d attempts, want %d", e, n, want)
+			}
+		}
+		var left, ok int
+		if err := db.QueryRow(ctx, `SELECT count(*), count(last_ok_at) FROM push_subscription`).Scan(&left, &ok); err != nil {
+			t.Fatal(err)
+		}
+		if left != 270 || ok != 210 {
+			t.Errorf("%d devices left, %d with last_ok_at", left, ok)
 		}
 	})
 }
@@ -292,26 +407,49 @@ type fake struct {
 	key     string
 	reaches []string
 	err     error
+	fails   []string
+	calls   *int
 }
 
 func (f fake) Key() string { return f.key }
 func (f fake) Send(context.Context, notify.DB, []string, notify.Message) (notify.Result, error) {
-	return notify.Result{Sent: len(f.reaches), Reached: f.reaches}, f.err
+	if f.calls != nil {
+		*f.calls++
+	}
+	return notify.Result{Sent: len(f.reaches), Reached: f.reaches, Failed: f.fails}, f.err
 }
 
 func TestNotifier(t *testing.T) {
 	ctx, m := t.Context(), notify.Message{Title: "Hi"}
+	calls := 0
 	n, err := notify.New(notify.Config{Channels: []notify.Channel{
-		fake{"a", []string{"3", "1"}, nil}, fake{"b", []string{"1", "2"}, errors.New("half of it")}}})
+		fake{"a", []string{"3", "1"}, nil, []string{"2", "4"}, &calls},
+		fake{"b", []string{"1", "2"}, errors.New("half of it"), []string{"5"}, &calls}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := n.Send(ctx, nil, []string{"1", "2", "3", "4"}, m)
-	if r.Sent != 4 || !slices.Equal(r.Reached, []string{"1", "2", "3"}) {
+	r, err := n.Send(ctx, nil, []string{"1", "2", "3", "4", "5"}, m)
+	// 2 failed in a but was reached by b: it was reached.
+	if r.Sent != 4 || !slices.Equal(r.Reached, []string{"1", "2", "3"}) || !slices.Equal(r.Failed, []string{"4", "5"}) {
 		t.Errorf("result %+v", r)
 	}
 	if err == nil || err.Error() != "b: half of it" {
 		t.Errorf("error %v", err)
+	}
+
+	// Past its Expires, or with an urgency that does not exist, no channel
+	// gets it.
+	calls = 0
+	if r, err := n.Send(ctx, nil, []string{"1"}, notify.Message{Expires: time.Now().Add(-time.Second)}); !errors.Is(err, notify.ErrExpired) ||
+		r.Sent != 0 || calls != 0 {
+		t.Errorf("expired: %+v %v, %d channels", r, err, calls)
+	}
+	if _, err := n.Send(ctx, nil, []string{"1"}, notify.Message{Urgency: "now!"}); err == nil || calls != 0 {
+		t.Errorf("urgency: %v, %d channels", err, calls)
+	}
+	if r, err := n.Send(ctx, nil, []string{"1"}, notify.Message{Urgency: notify.UrgencyLow,
+		Expires: time.Now().Add(time.Hour)}); r.Sent != 4 || calls != 2 || err == nil {
+		t.Errorf("not expired: %+v %v, %d channels", r, err, calls)
 	}
 
 	// Without channels, or without a Notifier, nothing happens.

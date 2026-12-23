@@ -31,9 +31,11 @@ type Config struct {
 	// application's https address, or an email address.
 	Subject string
 	// TTL is how long the push service keeps a message for a phone that is
-	// off, 12 hours if zero.
+	// off, 12 hours if zero. A message with Expires is kept until then
+	// instead.
 	TTL time.Duration
-	// Urgent asks the push service to wake a phone that is saving battery.
+	// Urgent asks the push service to wake a phone that is saving battery,
+	// for the messages that do not say their own Urgency.
 	Urgent bool
 	// Hosts are the push services it may post to, DefaultHosts if empty. The
 	// address comes from a browser, so anyone who can subscribe can write one:
@@ -50,7 +52,8 @@ func GenerateKeys() (public, private string, err error) {
 }
 
 // New returns the function that notify.WebPushConfig.Deliver takes. No error
-// it returns contains a key.
+// it returns contains a key. The ones trying again will not fix are
+// [notify.Permanent]: a refused address, or keys that cannot encrypt.
 func New(cfg Config) (notify.Deliver, error) {
 	if err := checkKeys(cfg.PublicKey, cfg.PrivateKey); err != nil {
 		return nil, err
@@ -81,18 +84,27 @@ func deliver(cfg Config, hosts []string, client *http.Client) notify.Deliver {
 	if cfg.Urgent {
 		urgency = webpushgo.UrgencyHigh
 	}
-	return func(ctx context.Context, sub notify.Subscription, payload []byte) (int, error) {
-		if !allowed(sub.Endpoint, hosts) {
+	return func(ctx context.Context, d notify.Delivery) (int, error) {
+		if !allowed(d.Subscription.Endpoint, hosts) {
 			return 0, ErrRefused
 		}
-		resp, err := webpushgo.SendNotificationWithContext(ctx, payload, &webpushgo.Subscription{
-			Endpoint: sub.Endpoint, Keys: webpushgo.Keys{P256dh: sub.Keys.P256dh, Auth: sub.Keys.Auth},
+		u := urgency
+		if d.Urgency != "" {
+			u = webpushgo.Urgency(d.Urgency)
+		}
+		ttl := cfg.TTL
+		if d.TTL > 0 {
+			ttl = d.TTL
+		}
+		resp, err := webpushgo.SendNotificationWithContext(ctx, d.Payload, &webpushgo.Subscription{
+			Endpoint: d.Subscription.Endpoint,
+			Keys:     webpushgo.Keys{P256dh: d.Subscription.Keys.P256dh, Auth: d.Subscription.Keys.Auth},
 		}, &webpushgo.Options{
-			HTTPClient: client, Subscriber: cfg.Subject, TTL: int(cfg.TTL.Seconds()), Urgency: urgency,
+			HTTPClient: client, Subscriber: cfg.Subject, TTL: seconds(ttl), Urgency: u,
 			VAPIDPublicKey: cfg.PublicKey, VAPIDPrivateKey: cfg.PrivateKey,
 		})
 		if err != nil {
-			return 0, withoutAddress(err)
+			return 0, classify(err)
 		}
 		defer func() { _ = resp.Body.Close() }()
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
@@ -100,14 +112,22 @@ func deliver(cfg Config, hosts []string, client *http.Client) notify.Deliver {
 	}
 }
 
-// withoutAddress takes the device's address out of an error: whoever has it
-// can tell devices apart, and errors end up in logs.
-func withoutAddress(err error) error {
+// seconds is d in whole seconds, rounded up: the TTL header has no fractions,
+// and 0 would mean "now or never".
+func seconds(d time.Duration) int {
+	return int((d + time.Second - 1) / time.Second)
+}
+
+// classify takes the device's address out of an error (whoever has it can
+// tell devices apart, and errors end up in logs) and says whether trying again
+// may help. The HTTP client's errors may pass; the rest happened before
+// posting (the device's keys, the size) and will happen again.
+func classify(err error) error {
 	var u *url.Error
 	if errors.As(err, &u) {
 		return u.Err
 	}
-	return err
+	return notify.Permanent(err)
 }
 
 func checkKeys(public, private string) error {

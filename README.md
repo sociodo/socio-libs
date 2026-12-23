@@ -75,7 +75,7 @@ by" counts the applications that import the package today.
 | [`nitro`](nitro) | List views: search, filters, sort and pagination from an allowlist, plus a mandatory row scope. | 2 apps |
 | [`nitro/ui`](nitro/ui) | templ + htmx components for those lists. | 1 app |
 | [`comms`](comms) | Links that open WhatsApp, a call, an SMS, an email or Instagram with the text written; it sends nothing itself. | 2 apps |
-| [`notify`](notify) | A bell with what needs attention, opened and closed by what is true, and messages to people through any channel (Web Push first). | 2 apps |
+| [`notify`](notify) | A bell with what needs attention, opened and closed by what is true, and messages to people through any channel (Web Push first), with urgency and expiry per message, retries that back off and many recipients in parallel. | 2 apps |
 | [`pg`](pg) | The database contract the packages share (pgx and `database/sql`), tenant isolation with row-level security, embedded migrations. | 3 apps |
 
 ## Principles

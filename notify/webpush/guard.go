@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/sociodo/socio-libs/notify"
 )
 
 // DefaultHosts are the push services of the browsers in use: Chrome and those
@@ -25,8 +27,9 @@ func DefaultHosts() []string {
 
 // ErrRefused is what a delivery returns when the device's address is not one
 // this package connects to: a host outside Config.Hosts, or a name that
-// resolves to an address that is not public. Nothing was sent.
-var ErrRefused = errors.New("webpush: the device's address is not an allowed push service")
+// resolves to an address that is not public. Nothing was sent, and trying
+// again will not change it ([notify.ErrPermanent]).
+var ErrRefused = notify.Permanent(errors.New("webpush: the device's address is not an allowed push service"))
 
 // checkHosts returns the hosts in lower case, or an error for an entry that
 // would allow more than it says.
