@@ -1,0 +1,128 @@
+# The heavy jobs, once a night instead of on every push: they cost more
+# minutes than everything else together. They are skipped when main has not
+# changed in a day, except on Mondays: a new pgx comes out without any commit
+# here. By hand: gh workflow run nightly.yml
+name: nightly
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+          if [ "$EVENT" = workflow_dispatch ] || [ "$(date -u +%u)" = 1 ] || [ "$age" -lt 90000 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Four times longer than `make fuzz-short` does by default. The seeds run
+  # as plain tests on every push.
+  fuzz:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make fuzz-short FUZZTIME=60s
+
+  # The suite against the newest pgx, without raising our minimum: an
+  # application may already run a newer pgx than go.mod asks for, and pgx
+  # 5.11 changed its keyword/value parser, and with it what pg has to scrub
+  # out of errors. go get changes go.mod on this runner only; nothing is
+  # committed.
+  latest-deps:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sociolibs
+          POSTGRES_PASSWORD: sociolibs
+          POSTGRES_DB: sociolibs
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sociolibs"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SOCIOLIBS_TEST_DATABASE_URL: postgres://sociolibs:sociolibs@localhost:5432/sociolibs?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Newest pgx, on this runner only
+        run: |
+          go get github.com/jackc/pgx/v5@latest
+          go mod tidy
+          go list -m github.com/jackc/pgx/v5 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Tests (race detector, real PostgreSQL)
+        run: go test -race -count=1 ./...
+      - name: Fuzz, briefly
+        run: make fuzz-short
+
+  # Benchmarks of the hot paths, main against the last tag, compared with
+  # benchstat. Informational: read the table in the job summary.
+  bench:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sociolibs
+          POSTGRES_PASSWORD: sociolibs
+          POSTGRES_DB: sociolibs
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sociolibs"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SOCIOLIBS_TEST_DATABASE_URL: postgres://sociolibs:sociolibs@localhost:5432/sociolibs?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The last tag, next to it
+        run: git -C head worktree add ../base "$(git -C head describe --tags --abbrev=0)"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: head/go.mod
+      - name: Run benchmarks
+        run: |
+          (cd base && go test -run='^$' -bench=. -benchmem -count=6 ./... > ../base.txt) || true
+          (cd head && go test -run='^$' -bench=. -benchmem -count=6 ./... > ../head.txt)
+      - name: Compare
+        run: |
+          # Pinned to a pseudo-version: golang.org/x/perf has no tags.
+          go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce base.txt head.txt | tee -a "$GITHUB_STEP_SUMMARY"
