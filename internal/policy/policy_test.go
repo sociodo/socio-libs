@@ -51,7 +51,7 @@ var denied = map[string]string{
 // and its third-party client may not be imported from anywhere else.
 var restricted = map[string][]string{
 	"net":      {"auth/throttle", "notify/webpush"},
-	"net/http": {"auth/throttle", "auth/session", "nitro", "notify/webpush"},
+	"net/http": {"auth/throttle", "auth/session", "fail", "nitro", "notify/webpush"},
 
 	"github.com/SherClockHolmes/webpush-go": {"notify/webpush"},
 }
