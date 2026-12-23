@@ -50,9 +50,11 @@ func readJSON(t *testing.T, name string, v any) {
 
 // ---- What is already stored ----
 //
-// testdata holds data sealed by the code of the two applications this package
-// came from, before it existed. If one of these tests fails, the change breaks
-// data that is in a database: change the code, never the file.
+// testdata holds data in the two forms applications already have stored.
+// record.json was sealed by the code this package came from. value.json was
+// sealed again under neutral names, by the version that opened the original.
+// If one of these tests fails, the change breaks data that is in a database:
+// change the code, never the file.
 
 func TestReadsRecordsAlreadyStored(t *testing.T) {
 	var v struct {
