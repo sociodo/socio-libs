@@ -5,11 +5,12 @@
 # can be moved by whoever controls the action's repository, a SHA cannot.
 name: ci
 
-# Documentation alone does not run it. The heavy jobs (long fuzzing, newest
-# pgx, benchmarks) live in nightly.yml.
+# Every pull request runs it, documentation included: the checks are
+# required, and a pull request whose CI never started would wait forever. A
+# push of documentation alone to main does not. The heavy jobs (long
+# fuzzing, newest pgx, benchmarks) live in nightly.yml.
 on:
   pull_request:
-    paths-ignore: ["**/*.md", "docs/**"]
   push:
     branches: [main]
     paths-ignore: ["**/*.md", "docs/**"]
