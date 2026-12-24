@@ -2,8 +2,10 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately through GitHub: **Security → Report a
-vulnerability** on this repository. Do not open a public issue.
+Please report vulnerabilities privately through GitHub:
+<https://github.com/sociodo/socio-libs/security/advisories/new> (or
+**Security → Report a vulnerability** on this repository). Do not open a
+public issue.
 
 Include what you found, how to reproduce it and which versions are affected.
 You will get an answer within a few days, and credit in the release notes if

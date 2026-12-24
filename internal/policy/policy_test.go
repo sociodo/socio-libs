@@ -43,6 +43,12 @@ var denied = map[string]string{
 	"debug/buildinfo":   "no build introspection in library code",
 }
 
+// commands are the directories (relative to the repository root) that hold a
+// program, not library code: a tool an application runs with go run. A
+// program reads its arguments and files and exits with a status, so it may
+// import os; every other rule here still applies to it.
+var commands = []string{"i18n/cmd/i18n"}
+
 // restricted may only be imported by the listed directories (relative to the
 // repository root). net/http is for handlers, cookies and request parsing;
 // none of these packages may make outbound requests (checked below), except
@@ -51,9 +57,26 @@ var denied = map[string]string{
 // and its third-party client may not be imported from anywhere else.
 var restricted = map[string][]string{
 	"net":      {"auth/throttle", "notify/webpush"},
-	"net/http": {"auth/throttle", "auth/session", "nitro", "notify/webpush"},
+	"net/http": {"auth/throttle", "auth/session", "fail", "i18n", "nitro", "notify/webpush"},
 
 	"github.com/SherClockHolmes/webpush-go": {"notify/webpush"},
+}
+
+// restrictedModules are like restricted, for every package of a module: only
+// the listed directories may import any of them. golang.org/x/text is the
+// plural rules, number and currency formats and language matching of i18n;
+// anything else that wants it asks first.
+//
+// github.com/a-h/parse is only for the i18n command. Nothing imports it by
+// name: it comes in through templ's parser, which reads .templ files for the
+// command's scanner. So the whole chain is closed, or an application that
+// imports i18n would end up building it: only the scanner imports the parser,
+// and only the command imports the scanner.
+var restrictedModules = map[string][]string{
+	"golang.org/x/text":            {"i18n"},
+	"github.com/a-h/parse":         {"i18n/cmd/i18n"},
+	"github.com/a-h/templ/parser":  {"i18n/internal/scan"},
+	module + "/i18n/internal/scan": {"i18n/cmd/i18n"},
 }
 
 // thirdParty is every module outside the standard library that library code
@@ -67,6 +90,8 @@ var thirdParty = []string{
 	"github.com/a-h/templ",
 	"golang.org/x/crypto",
 	"github.com/SherClockHolmes/webpush-go",
+	"golang.org/x/text",
+	"github.com/a-h/parse",
 }
 
 // outbound are selector calls that would make a library talk to the network
@@ -130,6 +155,11 @@ func isStd(path string) bool {
 	return !strings.Contains(first, ".")
 }
 
+// inModule reports whether path is module m or one of its packages.
+func inModule(path, m string) bool {
+	return path == m || strings.HasPrefix(path, m+"/")
+}
+
 func TestImports(t *testing.T) {
 	root := repoRoot(t)
 	fset := token.NewFileSet()
@@ -142,7 +172,7 @@ func TestImports(t *testing.T) {
 		}
 		for _, spec := range f.Imports {
 			path, _ := strconv.Unquote(spec.Path.Value)
-			if why, ok := denied[path]; ok {
+			if why, ok := denied[path]; ok && (path != "os" || !slices.Contains(commands, dir)) {
 				t.Errorf("%s imports %q: %s", rel, path, why)
 				continue
 			}
@@ -153,8 +183,18 @@ func TestImports(t *testing.T) {
 			if isStd(path) {
 				continue
 			}
+			restrictedModule := false
+			for m, dirs := range restrictedModules {
+				if inModule(path, m) && !slices.Contains(dirs, dir) {
+					t.Errorf("%s imports %q, which only %v may import", rel, path, dirs)
+					restrictedModule = true
+				}
+			}
+			if restrictedModule {
+				continue
+			}
 			if !slices.ContainsFunc(thirdParty, func(m string) bool {
-				return path == m || strings.HasPrefix(path, m+"/")
+				return inModule(path, m)
 			}) {
 				t.Errorf("%s imports %q, which is not an approved dependency", rel, path)
 			}
