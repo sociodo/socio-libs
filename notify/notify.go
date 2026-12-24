@@ -26,6 +26,13 @@
 // or WhatsApp is adding a channel to the [Config], and whoever calls
 // [Notifier.Send] does not change.
 //
+// A message carries its own [Urgency] (whether to wake a phone that is saving
+// battery) and Expires (when it stops being worth delivering: nothing is sent
+// after it). The Web Push channel delivers to many devices at once, up to
+// [WebPushConfig] Parallel, and tries again what may pass (a push service busy
+// or down, the network) with waits that grow, as [Retry] says. [Result] says
+// who was reached and who failed: those are the ones to try again later.
+//
 // # Tables
 //
 // The application puts these in its own migrations. The names are fixed; the

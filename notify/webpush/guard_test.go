@@ -80,8 +80,8 @@ func TestRefusedEndpoints(t *testing.T) {
 		"https://push.apple.com/x", "https://evil.example/fcm.googleapis.com", "https://evil.example#.push.apple.com",
 		"https://fcm.googleapis.com@evil.example/x", "", "::",
 	} {
-		status, err := send(t.Context(), device(t, endpoint), []byte("x"))
-		if !errors.Is(err, ErrRefused) || status != 0 {
+		status, err := send(t.Context(), notify.Delivery{Subscription: device(t, endpoint), Payload: []byte("x")})
+		if !errors.Is(err, ErrRefused) || !errors.Is(err, notify.ErrPermanent) || status != 0 {
 			t.Errorf("%q: %d %v", endpoint, status, err)
 		}
 	}
@@ -105,7 +105,9 @@ func TestRefusedAfterResolving(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := send(t.Context(), device(t, "https://push.example.com/x"), []byte("x")); !errors.Is(err, ErrRefused) {
+		// Refused while dialing, inside the HTTP client's error: still final.
+		_, err = send(t.Context(), notify.Delivery{Subscription: device(t, "https://push.example.com/x"), Payload: []byte("x")})
+		if !errors.Is(err, ErrRefused) || !errors.Is(err, notify.ErrPermanent) {
 			t.Errorf("%v: %v", ips, err)
 		}
 		if len(*dialed) != 0 {
