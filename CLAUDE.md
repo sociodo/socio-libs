@@ -110,5 +110,8 @@ its package doc before writing one):
   Unicode anywhere in the repository (`make policy`). Changing them is
   changing the security policy.
 - `.claude/hooks/guard.sh` stops an agent from pushing to `main`, touching
-  tags, merging, skipping signatures or editing those files. It is a
-  guardrail; the lock is the repository's rulesets on GitHub.
+  tags, merging, skipping signatures or editing those files. It guards only
+  this repository (any worktree or clone of it): the same commands pass when
+  they name another one (`git -C <path>`, `gh --repo`). Its cases are in
+  `.claude/hooks/guard_test.sh`. It is a guardrail; the lock is the
+  repository's rulesets on GitHub.
