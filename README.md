@@ -73,6 +73,7 @@ by" counts the applications that import the package today.
 | [`auth/session`](auth/session) | The schema-free half of a session: token, stored hash, cookie, CSRF, same-origin. | 1 app |
 | [`envelope`](envelope) | Encryption at rest: a data key per record or value, master keys that rotate, and a keyed hash to search by. | 1 app |
 | [`fail`](fail) | Errors that never show the client what went wrong inside: the user's sentence, or a fixed one with a reference while the detail goes to the log. | 0 apps |
+| [`i18n`](i18n) | Translation with the source text as the key, CLDR plurals, dates and money, the language of each request, and a CI check that keeps unmarked texts from growing. | 0 apps |
 | [`nitro`](nitro) | List views: search, filters, sort and pagination from an allowlist, plus a mandatory row scope. | 2 apps |
 | [`nitro/ui`](nitro/ui) | templ + htmx components for those lists. | 1 app |
 | [`comms`](comms) | Links that open WhatsApp, a call, an SMS, an email or Instagram with the text written; it sends nothing itself. | 2 apps |
